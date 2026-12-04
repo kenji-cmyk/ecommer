@@ -9,3 +9,4 @@ mta_archives/
 .cdsrc-private.json
 
 dist/
+.deploy/

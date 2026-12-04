@@ -127,6 +127,99 @@ Database local hiện tại không được tự động đưa vào volume: volu
 liệu CSV trong `db/data`. Phiên đăng nhập nằm trong bộ nhớ nên người dùng cần
 đăng nhập lại sau khi restart container. Cấu hình này chạy một instance.
 
+## CI/CD lên server bằng GitHub Actions
+
+Workflow nằm ở `.github/workflows/ci-cd.yml`:
+
+- Pull request vào `main`: cài dependency, tạo database CI, chạy test, build frontend
+  và Docker image. Không SSH vào server.
+- Push vào `main` hoặc chọn **Actions → CI/CD → Run workflow** trên nhánh `main`:
+  sau khi các bước trên thành công, chuyển image qua SSH và cập nhật service `runway`.
+- Mỗi image có tag là commit SHA. Server không cần build code hoặc đăng nhập registry.
+  Workflow dùng runner Linux x64; server cần chạy Docker Linux x64 tương ứng.
+
+### Chuẩn bị server một lần
+
+Server cần có Bash, SSH, Docker và Docker Compose hỗ trợ `up --wait --wait-timeout`.
+Tài khoản SSH phải chạy được `docker ps` không cần nhập mật khẩu sudo, và có quyền
+ghi vào `/opt/myapp/ecommer/ecommer`. Cần có sẵn container `runway` được tạo bằng
+Compose, file `compose.yaml`, `.env`, và volume SQLite đã khởi tạo.
+
+Nếu đã sửa JSON tài khoản bằng `.env.auth`, giữ nguyên file đó trên server.
+Script tự đọc `.env.auth` khi tồn tại. Đặt `RUNWAY_FRONTEND_ORIGINS=https://fptu.tech`
+trong `.env`. Caddy đang chuyển tiếp đến cổng `4004` tiếp tục phục vụ container mới.
+
+Tạo một SSH key riêng cho pipeline trên máy quản trị tin cậy:
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/runway-actions -C github-actions-ecommer
+```
+
+Để passphrase trống cho key này. Thêm nội dung file `runway-actions.pub` vào
+`/home/deploy/.ssh/authorized_keys` trên server. Nội dung file `runway-actions`
+là private key để cấu hình GitHub Secret, không commit vào repo.
+
+### Cấu hình trên GitHub
+
+Vào repository **Settings → Secrets and variables → Actions → Secrets** và thêm:
+
+| Secret | Nội dung |
+| --- | --- |
+| `DEPLOY_HOST` | IP public thực tế của server, ví dụ `163.223.9.251` |
+| `DEPLOY_USER` | `deploy` |
+| `DEPLOY_SSH_KEY` | Toàn bộ private key, gồm dòng BEGIN/END |
+| `DEPLOY_KNOWN_HOSTS` | Host key SSH đã xác minh của server |
+
+Lấy host key trực tiếp trên server qua phiên SSH quản trị đang tin cậy. Với cổng
+SSH mặc định `22` và IP trên, chạy:
+
+```sh
+printf '163.223.9.251 '
+cat /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Sao chép cả dòng kết quả vào `DEPLOY_KNOWN_HOSTS`. Nếu dùng cổng khác `22`, phần đầu
+phải là `[IP]:PORT`, ví dụ `[163.223.9.251]:2222`. Pipeline bật kiểm tra host key,
+không tự tin cậy key nhận được qua mạng trong lúc deploy.
+
+Trong tab **Variables**, có thể thêm:
+
+| Variable | Mặc định |
+| --- | --- |
+| `DEPLOY_PORT` | `22` |
+| `DEPLOY_PATH` | `/opt/myapp/ecommer/ecommer` |
+
+Sau khi cấu hình, commit và push các file pipeline lên `main`. Xem log trong tab
+**Actions**. Secret ứng dụng, tài khoản đăng nhập và database được giữ trên server.
+
+### Cập nhật và rollback
+
+Script `scripts/deploy.sh` đọc project và tên volume thực tế từ container hiện có,
+gắn đúng volume đó vào image mới, kiểm tra tài khoản trước khi đổi container, rồi
+chờ healthcheck tối đa 120 giây. Nếu container mới không healthy, script chạy lại
+image cũ và vẫn báo workflow thất bại để có thể kiểm tra nguyên nhân.
+
+Triển khai một container có thể gián đoạn ngắn và làm mất phiên đăng nhập đang
+lưu trong bộ nhớ. Rollback chỉ đổi image; thay đổi schema CDS cần migration và
+kế hoạch rollback database riêng.
+
+Các bản release được lưu ở `.deploy/releases/<commit-sha>`, image cũ được giữ để
+rollback. Archive image của lần deploy thành công được xóa để giảm dung lượng.
+Sau khi dùng CI/CD, không chạy lại `docker compose up --build` theo cấu hình cũ vì
+nó có thể đổi container về image `latest`. Nếu cần thao tác thủ công với đúng bản
+đang chạy (giả sử server có `.env.auth`), dùng đầy đủ cấu hình:
+
+```sh
+docker compose --env-file .env --env-file .env.auth --env-file .deploy/current.env \
+  -f compose.yaml -f .deploy/compose.deploy.yaml ps
+```
+
+Thay `ps` bằng `restart runway` hoặc `logs -f runway` khi cần. Bỏ phần
+`--env-file .env.auth` nếu server không có file này.
+
+Tham khảo: [Node.js trên GitHub Actions](https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs),
+[Docker Compose up và healthcheck](https://docs.docker.com/reference/cli/docker/compose/up/).
+
 ## Build và SAP BTP
 
 ```sh

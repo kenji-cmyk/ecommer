@@ -1,4 +1,6 @@
 .git
+.github
+.deploy
 **/node_modules
 dist
 gen

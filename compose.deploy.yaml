@@ -1,0 +1,9 @@
+# Used with the existing server compose.yaml; preserve its ports and environment.
+services:
+  runway:
+    image: ${RUNWAY_IMAGE:?Set the release image}
+
+volumes:
+  runway-data:
+    external: true
+    name: ${RUNWAY_DATA_VOLUME:?Set the existing SQLite volume name}
