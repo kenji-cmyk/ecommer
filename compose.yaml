@@ -1,0 +1,17 @@
+services:
+  runway:
+    build: .
+    image: runway-catalog:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${RUNWAY_BIND_ADDRESS:-127.0.0.1}:${RUNWAY_PORT:-4004}:4004"
+    environment:
+      RUNWAY_AUTH_USERS: ${RUNWAY_AUTH_USERS:?Configure RUNWAY_AUTH_USERS in .env}
+      RUNWAY_FRONTEND_ORIGINS: ${RUNWAY_FRONTEND_ORIGINS:?Configure the public HTTPS origin in .env}
+    volumes:
+      - runway-data:/app/data
+    stop_grace_period: 30s
+
+volumes:
+  runway-data:

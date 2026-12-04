@@ -14,20 +14,20 @@
     "db:init": "cds deploy --to sqlite:db.sqlite",
     "db:migrate:namespace": "node scripts/migrate-namespace.cjs",
     "test:auth": "node --test test/auth.test.cjs",
-    "test": "node --test test/auth.test.cjs test/model.test.cjs",
+    "test": "node --test test/auth.test.cjs test/model.test.cjs test/docker-init.test.cjs",
     "auth:hash": "node scripts/hash-password.cjs",
     "dev:backend": "cds watch --port 4004",
     "dev:frontend": "vite"
   },
   "dependencies": {
     "@cap-js/hana": "^2.8.3",
+    "@cap-js/sqlite": "^2.4.3",
     "@sap/cds": "^9.9.4",
     "express": "^4.21.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@cap-js/sqlite": "^2.4.3",
     "@sap/cds-dk": "^9.9.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -60,6 +60,73 @@ Tên CSV trong `db/data` có tiền tố `cmna.ruway-`. Với database local t�
 
 Catalog nằm tại `/odata/v4/catalog`. Inventory nằm tại `/odata/v4/inventory` với các view Summary, ProductStock và VariantStock. Cả hai service đều chỉ đọc và yêu cầu đăng nhập theo quyền ở trên. Dữ liệu mẫu gồm 6 look, 9 sản phẩm và 45 biến thể. Số lượng tồn là dữ liệu minh họa. Styling bag lưu trên trình duyệt theo từng tài khoản.
 
+## Deploy bằng Docker với SQLite
+
+Docker image chạy frontend đã build và CAP chung một process ở cổng `4004`.
+Frontend production mặc định gọi API cùng origin; không cần mở cổng `5173`.
+SQLite nằm tại `/app/data/db.sqlite` và được lưu trong named volume `runway-data`.
+Lần khởi động đầu tạo schema và nạp CSV mẫu. Các lần khởi động sau giữ nguyên
+database hiện có, không chạy lại lệnh reset dữ liệu.
+
+### Chuẩn bị tài khoản và domain
+
+Build image từ thư mục gốc:
+
+```sh
+docker build -t runway-catalog:latest .
+```
+
+Tạo hash mật khẩu bằng `npm run auth:hash`, hoặc dùng image vừa build nếu server
+không cài Node.js:
+
+```sh
+docker run --rm -i --entrypoint node runway-catalog:latest scripts/hash-password.cjs
+```
+
+Nhập mật khẩu qua stdin rồi kết thúc input (Ctrl+D trên Linux/macOS;
+Ctrl+Z rồi Enter trên Windows). Sao chép `.env.docker.example` thành `.env`:
+
+```sh
+cp .env.docker.example .env
+```
+
+Trong PowerShell dùng `Copy-Item .env.docker.example .env`. Sửa `.env` với domain
+HTTPS thực tế và hash vừa tạo, ví dụ cấu trúc:
+
+```dotenv
+RUNWAY_FRONTEND_ORIGINS=https://runway.example.com
+RUNWAY_AUTH_USERS='[{"id":"admin","name":"Administrator","role":"Admin","passwordHash":"scrypt:<salt>:<hash>"}]'
+RUNWAY_BIND_ADDRESS=127.0.0.1
+RUNWAY_PORT=4004
+```
+
+Thay toàn bộ `scrypt:<salt>:<hash>` bằng kết quả thực. Có thể thêm tài khoản `User`
+vào cùng JSON array. File `.env` không được commit và không được đưa vào image.
+
+### Khởi động và cập nhật
+
+```sh
+docker compose up -d --build
+docker compose ps
+docker compose logs -f runway
+```
+
+Cấu hình reverse proxy trên server chuyển tiếp domain HTTPS đến
+`http://127.0.0.1:4004`. Origin phải khớp `RUNWAY_FRONTEND_ORIGINS` vì đăng nhập
+production dùng cookie `Secure`. Nếu reverse proxy ở container khác, đặt hai
+service cùng Docker network và dùng upstream `http://runway:4004`.
+
+Healthcheck dùng `/health`. Image chạy bằng user `node`, chỉ cài dependency
+production ở runtime, không chứa database local hay tài khoản development.
+Khi cập nhật code, chạy lại `docker compose up -d --build`; named volume vẫn giữ
+dữ liệu. `docker compose down` giữ volume, còn `docker compose down -v` xóa cả
+database. Nếu schema CDS thay đổi, cần sao lưu và chạy migration riêng trước
+khi cập nhật; startup chỉ khởi tạo database mới.
+
+Database local hiện tại không được tự động đưa vào volume: volume mới dùng dữ
+liệu CSV trong `db/data`. Phiên đăng nhập nằm trong bộ nhớ nên người dùng cần
+đăng nhập lại sau khi restart container. Cấu hình này chạy một instance.
+
 ## Build và SAP BTP
 
 ```sh

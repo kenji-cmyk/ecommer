@@ -4,6 +4,8 @@ db.sqlite*
 mta_archives/
 *.mtar
 .env
+.env.*
+!.env.docker.example
 .cdsrc-private.json
 
 dist/
