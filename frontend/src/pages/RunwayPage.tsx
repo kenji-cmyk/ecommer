@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { fetchLooks, type Look } from "../api/catalog";
 import { SiteHeader } from "../components/SiteHeader";
 import { StylingBagDialog } from "../components/StylingBagDialog";
@@ -11,7 +11,7 @@ import "../styles/runway.css";
 const AnimatedRunway = memo(Runway);
 
 export default function RunwayPage() {
-  const { user } = useAuth();
+  const { user, requestSignIn } = useAuth();
   const [looks, setLooks] = useState<Look[] | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -39,7 +39,8 @@ export default function RunwayPage() {
     );
     return [...unique.values()];
   }, [looks]);
-  const bag = useStylingBag(products, user!.id);
+  const bag = useStylingBag(products, user?.id);
+  const authorizeAdd = useCallback(async () => Boolean(await requestSignIn()), [requestSignIn]);
 
   return (
     <>
@@ -59,7 +60,7 @@ export default function RunwayPage() {
             There are no looks on the runway yet.
           </div>
         ) : (
-          <AnimatedRunway looks={looks} addToBag={bag.add} />
+          <AnimatedRunway looks={looks} addToBag={bag.add} authorizeAdd={authorizeAdd} accountId={user?.id ?? null} />
         )}
       </main>
       <StylingBagDialog

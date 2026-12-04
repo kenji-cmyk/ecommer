@@ -15,6 +15,8 @@ test('schema and reporting views use cmna.ruway', async () => {
 
 test('catalog navigation targets catalog projections and keeps stock private', async () => {
   const { definitions } = await loaded
+  assert.equal(definitions.CatalogService['@requires'], 'any')
+  assert.equal(definitions.InventoryService['@requires'], 'Admin')
   for (const [entity, association, target] of [
     ['Looks', 'items', 'LookItems'],
     ['LookItems', 'look', 'Looks'],

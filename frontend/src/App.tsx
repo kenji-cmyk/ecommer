@@ -11,25 +11,25 @@ const isAdmin =
 function ProtectedApp() {
   const { user, loading, error, retry } = useAuth();
   useEffect(() => {
-    const authPage = !user || location.pathname === '/login';
+    const authPage = location.pathname === '/login';
     document.documentElement.lang = 'en';
     document.title = authPage ? 'Sign in · Runway' : isAdmin ? 'Inventory overview · Runway' : 'Try the Look — Runway';
   }, [user]);
-  if (loading || error) return (
+  if ((isAdmin || location.pathname === '/login') && (loading || error)) return (
     <main className="auth-screen"><section className="auth-card" role="status">
       <p>{loading ? 'Checking your session…' : error}</p>
       {error && <button className="auth-primary" onClick={retry}>Try again</button>}
     </section></main>
   );
-  if (!user) return <LoginPage />;
-  if (location.pathname === '/login') return (
+  if ((isAdmin || location.pathname === '/login') && !user) return <LoginPage />;
+  if (location.pathname === '/login' && user) return (
     <main className="auth-screen"><section className="auth-card">
       <h1>You are signed in</h1>
       <a className="auth-primary" href={user.role === 'Admin' ? '/admin/' : '/'}>Continue</a>
       <AccountControls />
     </section></main>
   );
-  if (isAdmin && user.role !== 'Admin') return (
+  if (isAdmin && user?.role !== 'Admin') return (
     <main className="auth-screen"><section className="auth-card">
       <p className="auth-kicker">403 · ACCESS DENIED</p>
       <h1>Admin access required</h1>

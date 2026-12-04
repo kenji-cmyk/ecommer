@@ -1,20 +1,25 @@
 import type { Look } from "../../api/catalog";
-import { useLayoutEffect } from "react";
-import { registerRunway, type BagItem } from "../../lib/runway";
+import { useLayoutEffect, useRef } from "react";
+import { registerRunway, type BagItem, type RunwayElement } from "../../lib/runway";
 import { RunwayModel, RunwayHero } from "./RunwayModel";
 import { LookPanel } from "./LookPanel";
 
 interface Props {
   looks: Look[];
   addToBag: (items: BagItem[]) => Promise<void>;
+  authorizeAdd: () => Promise<boolean>;
+  accountId: string | null;
 }
 
-export function Runway({ looks, addToBag }: Props) {
+export function Runway({ looks, addToBag, authorizeAdd, accountId }: Props) {
+  const section = useRef<RunwayElement>(null);
   useLayoutEffect(() => {
-    registerRunway({ add: addToBag });
-  }, [addToBag]);
+    registerRunway();
+    section.current?.configureActions({ add: addToBag, authorize: authorizeAdd, accountId });
+  }, [addToBag, authorizeAdd, accountId]);
   return (
     <runway-section
+      ref={section}
       className="rw rw--add-icon rw--popup rw--list has-dividers has-border"
       data-after-add="stay"
       data-autoplay="true"

@@ -2,7 +2,7 @@ using {cmna.ruway as db} from '../db/schema';
 using {cmna.ruway as reporting} from '../db/views';
 
 @path: '/odata/v4/catalog'
-@requires: ['User', 'Admin']
+@requires: 'any'
 service CatalogService {
   @readonly
   @cds.redirection.target: true

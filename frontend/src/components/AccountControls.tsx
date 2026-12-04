@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 
 export function AccountControls() {
-  const { logout } = useAuth();
+  const { user, loading, requestSignIn, logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function signOut() {
@@ -11,9 +11,20 @@ export function AccountControls() {
     try { await logout(); }
     catch { setError('Unable to sign out. Please try again.'); setBusy(false); }
   }
+  async function signIn() {
+    setBusy(true);
+    setError('');
+    try { await requestSignIn(); }
+    catch { setError('Unable to sign in. Please try again.'); }
+    finally { setBusy(false); }
+  }
   return (
     <div className="auth-account">
-      <button type="button" onClick={signOut} disabled={busy}>{busy ? 'Signing out…' : 'Sign out'}</button>
+      {user ? (
+        <button type="button" onClick={signOut} disabled={busy}>{busy ? 'Signing out…' : 'Sign out'}</button>
+      ) : (
+        <button type="button" onClick={signIn} disabled={busy || loading}>Sign in</button>
+      )}
       {error && <span className="auth-error" role="alert">{error}</span>}
     </div>
   );

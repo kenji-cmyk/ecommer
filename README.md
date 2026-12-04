@@ -1,12 +1,12 @@
 # Runway · Try the Look
 
-Frontend React + TypeScript chạy bằng Vite ở cổng 5173. Backend SAP CAP Node.js chạy ở cổng 4004, cung cấp trang danh sách API và các endpoint OData V4.
+The React and TypeScript frontend runs on Vite at port 5173. The SAP CAP Node.js backend runs at port 4004 and provides the API index and OData V4 endpoints.
 
-Frontend nằm trong `frontend/src`. Component giao diện dùng `.tsx` trong `components`, hai trang nằm trong `pages`, hook quản lý bag trong `hooks` và các hàm gọi OData nằm trong `api`. `frontend/index.html` là entry để React mount vào `#root`. Bộ điều khiển chuyển động của carousel nằm trong `lib/runway.ts`.
+Frontend source files are in `frontend/src`. UI components use `.tsx` files in `components`, application pages are in `pages`, styling bag hooks are in `hooks`, and OData clients are in `api`. The `frontend/index.html` entry point mounts React into `#root`. The carousel animation controller is in `lib/runway.ts`.
 
-## Chạy local
+## Local development
 
-Dùng Node.js 22.16 trở lên và npm, chạy lần đầu:
+Use Node.js 22.16 or later and npm. For the initial setup, run:
 
 ```sh
 npm install
@@ -14,84 +14,80 @@ npm run db:init
 npm run dev
 ```
 
-Mở [Runway](http://localhost:5173/) hoặc [dashboard kho](http://localhost:5173/admin/). Vite tự cập nhật khi sửa TypeScript và proxy request /odata đến CAP.
+Open [Runway](http://localhost:5173/) or the [inventory dashboard](http://localhost:5173/admin/). Vite provides hot updates when TypeScript files change. The frontend calls CAP using the API origin configured in `frontend/src/api/config.ts`.
 
-[Trang API](http://localhost:4004/) liệt kê các service và entity được expose cùng liên kết metadata. Có thể chạy riêng bằng `npm run dev:frontend` và `npm run dev:backend`.
+The [API index](http://localhost:4004/) lists exposed services and entities, including metadata links. To run the frontend and backend separately, use `npm run dev:frontend` and `npm run dev:backend`.
 
-Lệnh `db:init` tạo SQLite và nạp lại dữ liệu mẫu, dùng khi khởi tạo hoặc đặt lại dữ liệu local.
+The `db:init` command creates the SQLite database and reloads the seed data. Use it to initialize or reset the local database.
 
-## Đăng nhập và phân quyền
+## Authentication and authorization
 
-Mở `/` hoặc `/login` để đăng nhập. Các tài khoản mẫu sau chỉ được tạo trong môi trường development:
+The home page at `/` is public: guests can browse looks and inspect products without signing in. Selecting an add-to-bag action opens a sign-in dialog. After a successful sign-in, the selected action continues without leaving the current look. Closing the dialog cancels the action and keeps browsing available. The header also provides a Sign in button, and `/login` remains available as a standalone sign-in page. The following sample accounts are created only in development:
 
-| Tài khoản | Mật khẩu local | Vai trò | Quyền |
+| Account | Local password | Role | Access |
 | --- | --- | --- | --- |
-| `user` | `User123!` | User | Xem Runway, chọn sản phẩm và dùng styling bag |
-| `admin` | `Admin123!` | Admin | Các quyền của User và xem dashboard kho `/admin/` |
+| `user` | `User123!` | User | Browse Runway, select products, and use the styling bag |
+| `admin` | `Admin123!` | Admin | All User permissions, plus the inventory dashboard at `/admin/` |
 
-Catalog yêu cầu vai trò `User` hoặc `Admin`; toàn bộ Inventory yêu cầu `Admin`, bao gồm metadata và batch. Quyền được kiểm tra bằng `@requires` ở backend theo [cơ chế phân quyền của SAP CAP](https://cap.cloud.sap/docs/guides/security/authorization), cùng với chặn trang và ẩn liên kết quản trị ở frontend. API trả 401 khi chưa đăng nhập, 403 khi thiếu quyền. Các API dữ liệu vẫn chỉ đọc.
+Catalog reads are public, including the product and variant data needed to display looks. Exact stock quantities remain private to Inventory. All Inventory endpoints require `Admin`, including metadata and batch requests. The backend enforces access with `@requires`, following [SAP CAP authorization](https://cap.cloud.sap/docs/guides/security/authorization). Opening `/admin/` directly requires sign-in; authenticated users without the Admin role see an access-denied page. Protected APIs return 401 when unauthenticated and 403 when permissions are insufficient. Data APIs are read-only.
 
-Đăng nhập dùng cookie HttpOnly, SameSite=Lax, hết hạn sau 8 giờ; production thêm Secure. Đăng xuất hủy phiên trên server. Mật khẩu được kiểm tra bằng scrypt; không lưu mật khẩu hoặc vai trò dùng để cấp quyền trong localStorage. Styling bag được lưu riêng theo tài khoản. Giới hạn đăng nhập là 10 lần sai trong 15 phút theo IP; đăng nhập thành công đặt lại bộ đếm.
+Sign-in uses an HttpOnly cookie with SameSite=Lax and an eight-hour lifetime. Production also sets Secure. Signing out revokes the server session and returns to the public home page. Passwords are verified using scrypt; passwords and authorization roles are not stored in localStorage. Styling bags are stored separately for each account, and guests do not create a saved bag. Add-to-bag actions revalidate the session, so an expired session prompts for sign-in again. Sign-in is limited to 10 failed attempts per IP within 15 minutes, and a successful sign-in resets the counter.
 
-Phiên được giữ trong bộ nhớ của một backend: khởi động lại sẽ yêu cầu đăng nhập lại. Cấu hình này dùng cho local hoặc một instance; triển khai nhiều instance cần chuyển session sang kho lưu chung.
+Sessions are stored in the memory of one backend process. Restarting the backend requires users to sign in again. This setup supports local development or a single instance; multiple instances require a shared session store.
 
-Production không dùng tài khoản mẫu và không còn auth `dummy`. Trước khi chạy, cấu hình `RUNWAY_AUTH_USERS` bằng một JSON array có các trường `id`, `name`, `role` (`User`/`Admin`) và `passwordHash`. Định dạng hash là `scrypt:<salt hex 32 ký tự>:<hash hex 128 ký tự>`; tạo hash bằng `npm run auth:hash`, cung cấp mật khẩu qua stdin. Ví dụ cấu trúc cấu hình:
+Production does not provide sample accounts or use `dummy` authentication. Before starting, configure `RUNWAY_AUTH_USERS` as a JSON array containing `id`, `name`, `role` (`User` or `Admin`), and `passwordHash`. Hashes use the format `scrypt:<32-character hex salt>:<128-character hex hash>`. Generate a hash with `npm run auth:hash`, supplying the password through stdin. Example configuration structure:
 
 ```json
 [{"id":"your-admin","name":"Administrator","role":"Admin","passwordHash":"scrypt:<salt>:<hash>"}]
 ```
 
-Cấu hình `RUNWAY_FRONTEND_ORIGINS` là danh sách origin được phép, phân cách bằng dấu phẩy. Local mặc định cho phép `http://localhost:5173` và `http://127.0.0.1:5173`. Production dùng HTTPS và frontend/API cùng site (hoặc reverse proxy) để cookie SameSite hoạt động. Không đưa cấu hình tài khoản thật vào source control.
+Set `RUNWAY_FRONTEND_ORIGINS` to a comma-separated list of allowed origins. Development always allows `http://localhost:5173` and `http://127.0.0.1:5173` in addition to configured origins. Production only allows explicitly configured cross-origin sites; the local development origins are not added automatically. In production, use HTTPS and keep the frontend and API on the same site, directly or through a reverse proxy, so SameSite cookies work. Keep real account configuration out of source control.
 
-Chạy `npm run test:auth` để kiểm tra đăng nhập, các vai trò, giả mạo phiên/vai trò, đăng xuất, hết hạn phiên, CORS/CSRF và giới hạn đăng nhập.
+Run `npm run test:auth` to check sign-in, role permissions, forged sessions and roles, sign-out, session expiry, CORS/CSRF protections, and sign-in rate limiting.
 
-## Dữ liệu và API
+## Data and APIs
 
-Schema và các view cùng dùng namespace `cmna.ruway`. `srv/services.cds` import schema bằng alias `db`, các view thống kê bằng alias `reporting`. Catalog đánh dấu `@cds.redirection.target: true` và khai báo `redirected to` cho các association; các view thống kê và projection Inventory dùng `@cds.redirection.target: false` để không được chọn làm đích tự động. Chi tiết cú pháp: [SAP CAP association redirection](https://cap.cloud.sap/docs/cds/cdl#using-cds-redirection-target-annotations).
+The schema and views share the `cmna.ruway` namespace. The `srv/services.cds` file imports the schema as `db` and reporting views as `reporting`. Catalog projections use `@cds.redirection.target: true` and explicit `redirected to` declarations for associations. Reporting views and Inventory projections use `@cds.redirection.target: false` so they are not selected as automatic redirection targets. See [SAP CAP association redirection](https://cap.cloud.sap/docs/cds/cdl#using-cds-redirection-target-annotations) for syntax details.
 
-Tên CSV trong `db/data` có tiền tố `cmna.ruway-`. Với database local từ namespace cũ `runway`, dừng backend rồi chạy `npm run db:migrate:namespace` trước khi khởi động lại. Lệnh này sao lưu SQLite vào thư mục tạm `ecommer-migrations`, đổi tên các bảng và tạo lại view trong một transaction, đồng thời kiểm tra toàn bộ dữ liệu trước/sau. Chạy lại trên database đã chuyển đổi sẽ không thay đổi dữ liệu. Database mới vẫn khởi tạo bằng `npm run db:init`.
+CSV filenames in `db/data` use the `cmna.ruway-` prefix. For a local database using the previous `runway` namespace, stop the backend and run `npm run db:migrate:namespace` before restarting it. This command backs up SQLite to the temporary `ecommer-migrations` directory, renames tables, recreates views in one transaction, and verifies data before and after migration. Running it again on an already migrated database makes no changes. Initialize a new database with `npm run db:init`.
 
-| Entity | Dữ liệu |
+| Entity | Data |
 | --- | --- |
-| Looks | Tên, thứ tự, ảnh model và mức giảm giá |
-| LookItems | Sản phẩm trong look, thứ tự và tọa độ pin |
-| Products | Tên, giá USD, ảnh, danh mục và liên kết cửa hàng |
-| Variants | Mã biến thể, size và số lượng tồn |
+| Looks | Name, display order, model images, and discount percentage |
+| LookItems | Products in a look, display order, and pin coordinates |
+| Products | Name, USD price, image, category, and store link |
+| Variants | Variant ID, size, and stock quantity |
 
-Catalog nằm tại `/odata/v4/catalog`. Inventory nằm tại `/odata/v4/inventory` với các view Summary, ProductStock và VariantStock. Cả hai service đều chỉ đọc và yêu cầu đăng nhập theo quyền ở trên. Dữ liệu mẫu gồm 6 look, 9 sản phẩm và 45 biến thể. Số lượng tồn là dữ liệu minh họa. Styling bag lưu trên trình duyệt theo từng tài khoản.
+Catalog is publicly available at `/odata/v4/catalog`. Inventory is available to Admin accounts at `/odata/v4/inventory` and exposes Summary, ProductStock, and VariantStock. Both services are read-only. Seed data includes 6 looks, 9 products, and 45 variants. Stock quantities are illustrative. Styling bags are stored in the browser for each signed-in account.
 
-## Deploy bằng Docker với SQLite
+## Docker deployment with SQLite
 
-Docker image chạy frontend đã build và CAP chung một process ở cổng `4004`.
-Frontend production mặc định gọi API cùng origin; không cần mở cổng `5173`.
-SQLite nằm tại `/app/data/db.sqlite` và được lưu trong named volume `runway-data`.
-Lần khởi động đầu tạo schema và nạp CSV mẫu. Các lần khởi động sau giữ nguyên
-database hiện có, không chạy lại lệnh reset dữ liệu.
+The Docker image serves the built frontend and CAP from one process on port `4004`.
+The production frontend calls the API on the same origin by default, so port `5173` does not need to be exposed.
+SQLite is stored at `/app/data/db.sqlite` in the `runway-data` named volume.
+The first startup creates the schema and loads the CSV seed data. Later startups preserve the existing database and do not reset its data.
 
-### Chuẩn bị tài khoản và domain
+### Configure accounts and the domain
 
-Build image từ thư mục gốc:
+Build the image from the project root:
 
 ```sh
 docker build -t runway-catalog:latest .
 ```
 
-Tạo hash mật khẩu bằng `npm run auth:hash`, hoặc dùng image vừa build nếu server
-không cài Node.js:
+Generate a password hash with `npm run auth:hash`, or use the image if Node.js is not installed on the server:
 
 ```sh
 docker run --rm -i --entrypoint node runway-catalog:latest scripts/hash-password.cjs
 ```
 
-Nhập mật khẩu qua stdin rồi kết thúc input (Ctrl+D trên Linux/macOS;
-Ctrl+Z rồi Enter trên Windows). Sao chép `.env.docker.example` thành `.env`:
+Enter the password through stdin, then end the input with Ctrl+D on Linux/macOS, or Ctrl+Z followed by Enter on Windows. Copy `.env.docker.example` to `.env`:
 
 ```sh
 cp .env.docker.example .env
 ```
 
-Trong PowerShell dùng `Copy-Item .env.docker.example .env`. Sửa `.env` với domain
-HTTPS thực tế và hash vừa tạo, ví dụ cấu trúc:
+In PowerShell, use `Copy-Item .env.docker.example .env`. Edit `.env` with the actual HTTPS domain and the generated hash. Example configuration structure:
 
 ```dotenv
 RUNWAY_FRONTEND_ORIGINS=https://runway.example.com
@@ -100,10 +96,9 @@ RUNWAY_BIND_ADDRESS=127.0.0.1
 RUNWAY_PORT=4004
 ```
 
-Thay toàn bộ `scrypt:<salt>:<hash>` bằng kết quả thực. Có thể thêm tài khoản `User`
-vào cùng JSON array. File `.env` không được commit và không được đưa vào image.
+Replace the entire `scrypt:<salt>:<hash>` placeholder with the generated value. Additional `User` accounts can be included in the same JSON array. The `.env` file is excluded from source control and the Docker image.
 
-### Khởi động và cập nhật
+### Start and update the application
 
 ```sh
 docker compose up -d --build
@@ -111,130 +106,99 @@ docker compose ps
 docker compose logs -f runway
 ```
 
-Cấu hình reverse proxy trên server chuyển tiếp domain HTTPS đến
-`http://127.0.0.1:4004`. Origin phải khớp `RUNWAY_FRONTEND_ORIGINS` vì đăng nhập
-production dùng cookie `Secure`. Nếu reverse proxy ở container khác, đặt hai
-service cùng Docker network và dùng upstream `http://runway:4004`.
+Configure the server's reverse proxy to forward the HTTPS domain to `http://127.0.0.1:4004`. The origin must match `RUNWAY_FRONTEND_ORIGINS` because production authentication uses Secure cookies. If the reverse proxy runs in another container, connect both services to the same Docker network and use `http://runway:4004` as the upstream.
 
-Healthcheck dùng `/health`. Image chạy bằng user `node`, chỉ cài dependency
-production ở runtime, không chứa database local hay tài khoản development.
-Khi cập nhật code, chạy lại `docker compose up -d --build`; named volume vẫn giữ
-dữ liệu. `docker compose down` giữ volume, còn `docker compose down -v` xóa cả
-database. Nếu schema CDS thay đổi, cần sao lưu và chạy migration riêng trước
-khi cập nhật; startup chỉ khởi tạo database mới.
+The healthcheck uses `/health`. The image runs as the `node` user, includes only production dependencies at runtime, and excludes the local database and development accounts. To update the application manually, run `docker compose up -d --build` again; the named volume preserves the data. The `docker compose down` command preserves the volume, while `docker compose down -v` deletes the database as well. If the CDS schema changes, back up the database and apply a separate migration before updating. Startup only initializes new databases.
 
-Database local hiện tại không được tự động đưa vào volume: volume mới dùng dữ
-liệu CSV trong `db/data`. Phiên đăng nhập nằm trong bộ nhớ nên người dùng cần
-đăng nhập lại sau khi restart container. Cấu hình này chạy một instance.
+The existing local database is not automatically copied into the volume. A new volume is seeded from CSV files in `db/data`. Users must sign in again after a container restart because sessions are stored in memory. This configuration runs one application instance.
 
-## CI/CD lên server bằng GitHub Actions
+## Server CI/CD with GitHub Actions
 
-Workflow nằm ở `.github/workflows/ci-cd.yml`:
+The workflow is defined in `.github/workflows/ci-cd.yml`:
 
-- Pull request vào `main`: cài dependency, tạo database CI, chạy test, build frontend
-  và Docker image. Không SSH vào server.
-- Push vào `main` hoặc chọn **Actions → CI/CD → Run workflow** trên nhánh `main`:
-  sau khi các bước trên thành công, chuyển image qua SSH và cập nhật service `runway`.
-- Mỗi image có tag là commit SHA. Server không cần build code hoặc đăng nhập registry.
-  Workflow dùng runner Linux x64; server cần chạy Docker Linux x64 tương ứng.
+- Pull requests targeting `main` install dependencies, prepare the CI database, run tests, and build the frontend and Docker image. They do not connect to the server over SSH.
+- Pushes to `main`, or **Actions > CI/CD > Run workflow** on `main`, transfer the image over SSH and update the `runway` service after all checks pass.
+- Each image is tagged with its commit SHA. The server does not need to build the application or sign in to a registry. The workflow uses a Linux x64 runner, and the server must support the corresponding Linux x64 Docker images.
 
-### Chuẩn bị server một lần
+### Prepare the server once
 
-Server cần có Bash, SSH, Docker và Docker Compose hỗ trợ `up --wait --wait-timeout`.
-Tài khoản SSH phải chạy được `docker ps` không cần nhập mật khẩu sudo, và có quyền
-ghi vào `/opt/myapp/ecommer/ecommer`. Cần có sẵn container `runway` được tạo bằng
-Compose, file `compose.yaml`, `.env`, và volume SQLite đã khởi tạo.
+The server needs Bash, SSH, Docker, and Docker Compose with support for `up --wait --wait-timeout`. The SSH account must be able to run `docker ps` without an interactive sudo password and write to `/opt/myapp/ecommer/ecommer`. An existing Compose-managed `runway` container, `compose.yaml`, `.env`, and an initialized SQLite volume are required.
 
-Nếu đã sửa JSON tài khoản bằng `.env.auth`, giữ nguyên file đó trên server.
-Script tự đọc `.env.auth` khi tồn tại. Đặt `RUNWAY_FRONTEND_ORIGINS=https://fptu.tech`
-trong `.env`. Caddy đang chuyển tiếp đến cổng `4004` tiếp tục phục vụ container mới.
+If account JSON was repaired using `.env.auth`, keep that file on the server. The script automatically reads `.env.auth` when present. Set `RUNWAY_FRONTEND_ORIGINS=https://fptu.tech` in `.env`. An existing Caddy proxy forwarding to port `4004` continues to serve the updated container.
 
-Tạo một SSH key riêng cho pipeline trên máy quản trị tin cậy:
+Create a dedicated SSH key for the pipeline on a trusted administrator machine:
 
 ```sh
 ssh-keygen -t ed25519 -f ~/.ssh/runway-actions -C github-actions-ecommer
 ```
 
-Để passphrase trống cho key này. Thêm nội dung file `runway-actions.pub` vào
-`/home/deploy/.ssh/authorized_keys` trên server. Nội dung file `runway-actions`
-là private key để cấu hình GitHub Secret, không commit vào repo.
+Leave the passphrase empty for this key. Add the contents of `runway-actions.pub` to `/home/deploy/.ssh/authorized_keys` on the server. The `runway-actions` file contains the private key used for the GitHub Secret; keep it out of the repository.
 
-### Cấu hình trên GitHub
+### Configure GitHub
 
-Vào repository **Settings → Secrets and variables → Actions → Secrets** và thêm:
+Open the repository's **Settings > Secrets and variables > Actions > Secrets** and add:
 
-| Secret | Nội dung |
+| Secret | Value |
 | --- | --- |
-| `DEPLOY_HOST` | IP public thực tế của server, ví dụ `163.223.9.251` |
+| `DEPLOY_HOST` | The server's actual public IP, for example `163.223.9.251` |
 | `DEPLOY_USER` | `deploy` |
-| `DEPLOY_SSH_KEY` | Toàn bộ private key, gồm dòng BEGIN/END |
-| `DEPLOY_KNOWN_HOSTS` | Host key SSH đã xác minh của server |
+| `DEPLOY_SSH_KEY` | The complete private key, including the BEGIN and END lines |
+| `DEPLOY_KNOWN_HOSTS` | The server's verified SSH host key entry |
 
-Lấy host key trực tiếp trên server qua phiên SSH quản trị đang tin cậy. Với cổng
-SSH mặc định `22` và IP trên, chạy:
+Retrieve the host key directly on the server through an existing trusted administrative SSH session. If the server has an Ed25519 host key at the default path, the following commands produce a known_hosts entry for SSH port `22` and the example IP:
 
 ```sh
 printf '163.223.9.251 '
 cat /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-Sao chép cả dòng kết quả vào `DEPLOY_KNOWN_HOSTS`. Nếu dùng cổng khác `22`, phần đầu
-phải là `[IP]:PORT`, ví dụ `[163.223.9.251]:2222`. Pipeline bật kiểm tra host key,
-không tự tin cậy key nhận được qua mạng trong lúc deploy.
+Copy the entire output line into `DEPLOY_KNOWN_HOSTS`. If this file does not exist, retrieve one of the host keys actually used by the server instead. For a port other than `22`, the first field must be `[IP]:PORT`, for example `[163.223.9.251]:2222`. The pipeline verifies the host key and does not automatically trust keys received over the network during deployment.
 
-Trong tab **Variables**, có thể thêm:
+Optional settings in the **Variables** tab:
 
-| Variable | Mặc định |
+| Variable | Default |
 | --- | --- |
 | `DEPLOY_PORT` | `22` |
 | `DEPLOY_PATH` | `/opt/myapp/ecommer/ecommer` |
 
-Sau khi cấu hình, commit và push các file pipeline lên `main`. Xem log trong tab
-**Actions**. Secret ứng dụng, tài khoản đăng nhập và database được giữ trên server.
+After configuration, commit and push the pipeline files to `main`. Follow the workflow in the **Actions** tab. Application secrets, sign-in accounts, and the database remain on the server.
 
-### Cập nhật và rollback
+### Updates and rollback
 
-Script `scripts/deploy.sh` đọc project và tên volume thực tế từ container hiện có,
-gắn đúng volume đó vào image mới, kiểm tra tài khoản trước khi đổi container, rồi
-chờ healthcheck tối đa 120 giây. Nếu container mới không healthy, script chạy lại
-image cũ và vẫn báo workflow thất bại để có thể kiểm tra nguyên nhân.
+The `scripts/deploy.sh` script reads the actual project and volume names from the existing container, attaches that volume to the new image, validates accounts before replacing the container, and waits up to 120 seconds for the healthcheck. If the new container does not become healthy, it restores the previous image and still marks the workflow as failed so the issue can be investigated.
 
-Triển khai một container có thể gián đoạn ngắn và làm mất phiên đăng nhập đang
-lưu trong bộ nhớ. Rollback chỉ đổi image; thay đổi schema CDS cần migration và
-kế hoạch rollback database riêng.
+The deploy step reports four stages: SSH preflight, image export and compression, upload, and server deployment. Their respective timeouts are 60 seconds, 3 minutes, 25 minutes, and 6 minutes. Failures identify the stage and exit code; exit code `124` indicates a timeout. The private key is validated before connecting. Asterisks (`***`) in logs are GitHub's secret masking, not changes to filenames.
 
-Các bản release được lưu ở `.deploy/releases/<commit-sha>`, image cũ được giữ để
-rollback. Archive image của lần deploy thành công được xóa để giảm dung lượng.
-Sau khi dùng CI/CD, không chạy lại `docker compose up --build` theo cấu hình cũ vì
-nó có thể đổi container về image `latest`. Nếu cần thao tác thủ công với đúng bản
-đang chạy (giả sử server có `.env.auth`), dùng đầy đủ cấu hình:
+During upload, the log reports elapsed time every 10 seconds. This indicates that the transfer process is still running; it does not confirm that the file is continuing to grow. The overall job timeout is 40 minutes to allow uploads over slower connections.
+
+Replacing a single application container can cause a brief interruption and invalidate sessions stored in memory. Rollback restores only the image. CDS schema changes require a separate database migration and rollback plan.
+
+Releases are stored in `.deploy/releases/<commit-sha>`, and previous images are retained for rollback. The uploaded image archive is deleted after a successful deployment to save disk space. Once CI/CD is in use, avoid running `docker compose up --build` with the old configuration because it can switch the container back to the `latest` image. For manual operations on the current release, use the complete configuration below, assuming `.env.auth` exists:
 
 ```sh
 docker compose --env-file .env --env-file .env.auth --env-file .deploy/current.env \
   -f compose.yaml -f .deploy/compose.deploy.yaml ps
 ```
 
-Thay `ps` bằng `restart runway` hoặc `logs -f runway` khi cần. Bỏ phần
-`--env-file .env.auth` nếu server không có file này.
+Replace `ps` with `restart runway` or `logs -f runway` as needed. Omit `--env-file .env.auth` if that file is not present on the server.
 
-Tham khảo: [Node.js trên GitHub Actions](https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs),
-[Docker Compose up và healthcheck](https://docs.docker.com/reference/cli/docker/compose/up/).
+References: [Node.js on GitHub Actions](https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs), [Docker Compose up and healthchecks](https://docs.docker.com/reference/cli/docker/compose/up/).
 
-## Build và SAP BTP
+## Build and SAP BTP
 
 ```sh
 npm run build
 ```
 
-Build kiểm tra TypeScript và tạo frontend trong `dist`. CAP được biên dịch vào `gen/srv`, HANA HDI vào `gen/db`. Backend phục vụ trang danh sách API và OData. Frontend cần hosting riêng có proxy /odata đến backend.
+The build checks TypeScript and writes the frontend to `dist`. CAP is compiled into `gen/srv`, and HANA HDI artifacts are written to `gen/db`. The generated CAP deployment provides the API index and OData endpoints. The SAP BTP setup requires separate frontend hosting with a proxy to the backend for `/odata` and `/auth` requests.
 
-File `mta.yaml` khai báo CAP, HDI deployer và HDI container. Với Cloud MTA Build Tool, GNU Make, CF CLI, MultiApps và Cloud Foundry space có HANA Cloud cùng entitlement hana/hdi-shared:
+The `mta.yaml` file defines CAP, an HDI deployer, and an HDI container. With Cloud MTA Build Tool, GNU Make, CF CLI, MultiApps, and a Cloud Foundry space with HANA Cloud and the hana/hdi-shared entitlement, run:
 
 ```sh
 mbt build
 cf deploy mta_archives/runway-catalog_1.0.0.mtar
 ```
 
-Các CSV trong db/data được đóng gói cho HDI để tạo catalog demo.
+CSV files in `db/data` are packaged for HDI to initialize the demo catalog.
 
-Frontend API origin mặc định là cổng 4004 trên cùng hostname với frontend. Đặt VITE_API_BASE_URL trong frontend/.env.local để thay đổi; origin frontend tương ứng cũng cần có trong RUNWAY_FRONTEND_ORIGINS.
+In development, the API origin defaults to port 4004 on the frontend's hostname. Production defaults to the frontend's own origin. Set `VITE_API_BASE_URL` in `frontend/.env.local` to override this behavior before building the frontend. If the API uses a different origin, the frontend origin must also be allowed in `RUNWAY_FRONTEND_ORIGINS`.

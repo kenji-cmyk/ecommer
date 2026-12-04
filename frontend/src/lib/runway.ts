@@ -1,4 +1,10 @@
 export interface BagItem { id: number; quantity: number }
+export interface RunwayActions {
+  add(items: BagItem[]): Promise<void>;
+  authorize(): Promise<boolean>;
+  accountId: string | null;
+}
+export type RunwayElement = HTMLElement & { configureActions(actions: RunwayActions): void };
 interface Variant { id: number; a: boolean; o: string[] }
 type Card = HTMLElement & { _pk?: Picker };
 type Picker = HTMLElement & { _card?: Card; _variants?: Variant[] };
@@ -19,7 +25,7 @@ function decodeRunwayImage(image: HTMLImageElement) {
   else image.addEventListener('load', reveal, { once: true });
 }
 
-export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
+export function registerRunway() {
   if (customElements.get('runway-section')) return;
 
   // walk physics: [spring stiffness, follow delay per place in line (s)] — critically damped, never overshoots
@@ -38,6 +44,8 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
                           one look per stop and scrubs the morph of the active look.          */
 
   class RunwaySection extends HTMLElement {
+    private actions!: RunwayActions;
+    private authorizing = false;
     private _ready!: boolean;
     private _bound!: boolean;
     private reduce!: boolean;
@@ -109,6 +117,18 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
     private _cursor!: CursorState;
     private Cl!: { ax: number; ay: number; sx: number; sy: number; sr: number; ex: number; d: number };
     private L!: { ax: number; ay: number; g1: number; r: number; s0: number; sr: number; rise: number };
+
+    configureActions(actions: RunwayActions) {
+      if (this.actions?.accountId !== actions.accountId) {
+        this.querySelectorAll<HTMLElement>('.is-added').forEach(card => {
+          card.classList.remove('is-added', 'is-loading');
+          const button = card.querySelector<HTMLElement>('[data-rw-add]');
+          button?.setAttribute('aria-label', 'Add to bag: ' + card.dataset.title);
+        });
+        this.panels.forEach(panel => panel.classList.remove('is-complete'));
+      }
+      this.actions = actions;
+    }
 
     connectedCallback() {
       if (this._ready) return;
@@ -1063,9 +1083,20 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
         else if (!k) this.zoom(true);   // the front model opens in the popup
         return;
       }
-      if ((el = t.closest<HTMLElement>('[data-rw-confirm]'))) { const pk = el.closest<Picker>('[data-rw-picker]'); return this.onConfirm((pk && pk._card) || el.closest<Card>('[data-rw-card]')); }
-      if ((el = t.closest<HTMLElement>('[data-rw-add]'))) return this.onAdd(el.closest<Card>('[data-rw-card]'));
-      if ((el = t.closest<HTMLElement>('[data-rw-all]'))) return this.addFullLook(el.closest<HTMLElement>('[data-rw-panel]'), el);
+      if ((el = t.closest<HTMLElement>('[data-rw-confirm]'))) {
+        const pk = el.closest<Picker>('[data-rw-picker]');
+        const card = (pk && pk._card) || el.closest<Card>('[data-rw-card]');
+        return this.withAuthentication(() => this.onConfirm(card));
+      }
+      if ((el = t.closest<HTMLElement>('[data-rw-add]'))) {
+        const card = el.closest<Card>('[data-rw-card]');
+        return this.withAuthentication(() => this.onAdd(card));
+      }
+      if ((el = t.closest<HTMLElement>('[data-rw-all]'))) {
+        const panel = el.closest<HTMLElement>('[data-rw-panel]');
+        const button = el;
+        return this.withAuthentication(() => this.addFullLook(panel, button));
+      }
     }
 
     /* ---------------- variant pickers ---------------- */
@@ -1129,8 +1160,21 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
       try { navigator.vibrate(12); } catch (_) { }
     }
 
+    async withAuthentication(action: () => void | Promise<void>) {
+      if (this.authorizing || !this.actions) return;
+      this.authorizing = true;
+      this.engage();
+      try {
+        if (await this.actions.authorize() && this.isConnected) await action();
+      } catch (error) {
+        this.msg(this.panels[this.index], error instanceof Error ? error.message : 'Unable to sign in. Please try again.');
+      } finally {
+        this.authorizing = false;
+      }
+    }
+
     async cartAdd(items: BagItem[]) {
-      await bag.add(items);
+      await this.actions.add(items);
       return { items };
     }
 
@@ -1152,7 +1196,7 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
     onConfirm(card: Card | null) {
       if (!card || !card.dataset.selected) return;
       card.dataset.touched = '1';
-      this.addCard(card, card.dataset.selected);
+      return this.addCard(card, card.dataset.selected);
     }
 
     async addCard(card: Card, id: string) {

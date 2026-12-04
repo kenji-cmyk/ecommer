@@ -11,8 +11,10 @@ const failureWindow = 15 * 60 * 1000
 const sessions = new Map()
 const failures = new Map()
 const allowedOrigins = new Set(
-  (process.env.RUNWAY_FRONTEND_ORIGINS || (production ? '' : 'http://localhost:5173,http://127.0.0.1:5173'))
-    .split(',').map(value => value.trim()).filter(Boolean),
+  [
+    ...(production ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173']),
+    ...(process.env.RUNWAY_FRONTEND_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+  ],
 )
 const cookieOptions = { httpOnly: true, secure: production, sameSite: 'lax', path: '/' }
 

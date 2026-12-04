@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Product } from "../api/catalog";
 import type { BagItem } from "../lib/runway";
 
-function readSavedEntries(storageKey: string): BagItem[] {
+function readSavedEntries(storageKey: string | null): BagItem[] {
+  if (!storageKey) return [];
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
     if (!Array.isArray(saved)) return [];
@@ -21,9 +22,14 @@ function readSavedEntries(storageKey: string): BagItem[] {
   }
 }
 
-export function useStylingBag(products: Product[], userId: string) {
-  const storageKey = `runway-styling-bag-v4:${userId}`;
-  const [savedEntries, setEntries] = useState(() => readSavedEntries(storageKey));
+export function useStylingBag(products: Product[], userId?: string) {
+  const storageKey = userId ? `runway-styling-bag-v4:${userId}` : null;
+  const [saved, setSaved] = useState(() => ({ storageKey, entries: readSavedEntries(storageKey) }));
+  // Reset account-owned state before children commit when sign-in changes identity.
+  if (saved.storageKey !== storageKey) {
+    setSaved({ storageKey, entries: readSavedEntries(storageKey) });
+  }
+  const savedEntries = saved.storageKey === storageKey ? saved.entries : [];
   const [message, setMessage] = useState("");
   const catalog = useMemo(
     () =>
@@ -44,12 +50,13 @@ export function useStylingBag(products: Product[], userId: string) {
   );
 
   useEffect(() => {
+    if (!storageKey || saved.storageKey !== storageKey) return;
     try {
       localStorage.setItem(storageKey, JSON.stringify(savedEntries));
     } catch {
       /* Keep the bag for this session. */
     }
-  }, [savedEntries, storageKey]);
+  }, [savedEntries, storageKey, saved.storageKey]);
 
   useEffect(() => {
     if (!message) return;
@@ -59,17 +66,19 @@ export function useStylingBag(products: Product[], userId: string) {
 
   const add = useCallback(
     async (items: BagItem[]) => {
+      if (!storageKey) throw new Error('Please sign in to add pieces to your styling bag.');
       if (!items.every((item) => catalog.has(item.id) && item.quantity === 1)) {
         throw new Error("Please choose an available size.");
       }
-      setEntries((previous) => {
-        const next = previous.map((entry) => ({ ...entry }));
+      setSaved((previous) => {
+        const current = previous.storageKey === storageKey ? previous.entries : readSavedEntries(storageKey);
+        const next = current.map((entry) => ({ ...entry }));
         for (const item of items) {
           const existing = next.find((entry) => entry.id === item.id);
           if (existing) existing.quantity = Math.min(20, existing.quantity + 1);
           else next.push({ ...item });
         }
-        return next;
+        return { storageKey, entries: next };
       });
       setMessage(
         items.length === 1
@@ -77,7 +86,7 @@ export function useStylingBag(products: Product[], userId: string) {
           : "Look saved to your styling bag",
       );
     },
-    [catalog],
+    [catalog, storageKey],
   );
 
   return {
@@ -86,7 +95,7 @@ export function useStylingBag(products: Product[], userId: string) {
     rows: entries.map((entry) => ({ ...entry, ...catalog.get(entry.id)! })),
     count: entries.reduce((sum, entry) => sum + entry.quantity, 0),
     remove: (id: number) =>
-      setEntries((previous) => previous.filter((entry) => entry.id !== id)),
+      setSaved(previous => ({ ...previous, entries: previous.entries.filter(entry => entry.id !== id) })),
   };
 }
 

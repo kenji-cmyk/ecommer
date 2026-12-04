@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { readSession, logout as endSession, type SessionUser } from '../api/session';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { readSession, login as startSession, logout as endSession, type SessionUser } from '../api/session';
+import { SignInDialog } from '../components/SignInDialog';
 import '../styles/auth.css';
 
 interface AuthState {
@@ -7,7 +8,15 @@ interface AuthState {
   loading: boolean;
   error: string;
   retry: () => void;
+  signIn: (username: string, password: string) => Promise<SessionUser>;
+  requestSignIn: () => Promise<SessionUser | null>;
   logout: () => Promise<void>;
+}
+interface SignInRequest {
+  promise: Promise<SessionUser | null>;
+  resolve: (user: SessionUser | null) => void;
+  reject: (error: unknown) => void;
+  controller: AbortController;
 }
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -16,30 +25,107 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const pendingSignIn = useRef<SignInRequest | null>(null);
+  const sessionVersion = useRef(0);
   useEffect(() => {
     const controller = new AbortController();
+    const version = ++sessionVersion.current;
     setLoading(true);
     setError('');
     readSession(controller.signal)
-      .then(setUser)
+      .then(account => { if (version === sessionVersion.current) setUser(account); })
       .catch(() => {
-        if (!controller.signal.aborted) setError('Unable to connect to the server. Please try again.');
+        if (!controller.signal.aborted && version === sessionVersion.current) setError('Unable to connect to the server. Please try again.');
       })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    const unauthorized = () => setUser(null);
+      .finally(() => { if (!controller.signal.aborted && version === sessionVersion.current) setLoading(false); });
+    const unauthorized = () => {
+      ++sessionVersion.current;
+      setUser(null);
+      setLoading(false);
+      pendingSignIn.current?.resolve(null);
+      pendingSignIn.current?.controller.abort();
+      pendingSignIn.current = null;
+      setSignInOpen(false);
+    };
     window.addEventListener('runway:unauthorized', unauthorized);
     return () => {
       controller.abort();
       window.removeEventListener('runway:unauthorized', unauthorized);
     };
   }, [attempt]);
+
+  // Resume protected actions after React has committed the new account and bag.
+  useEffect(() => {
+    if (user && pendingSignIn.current) {
+      const request = pendingSignIn.current;
+      pendingSignIn.current = null;
+      setSignInOpen(false);
+      request.resolve(user);
+    }
+  }, [user]);
+
+  const cancelSignIn = useCallback(() => {
+    ++sessionVersion.current;
+    pendingSignIn.current?.resolve(null);
+    pendingSignIn.current?.controller.abort();
+    pendingSignIn.current = null;
+    setSignInOpen(false);
+    setLoading(false);
+  }, []);
+
+  const signIn = useCallback(async (username: string, password: string) => {
+    const account = await startSession(username, password);
+    if (!account) throw new Error('Unable to sign in. Please try again.');
+    ++sessionVersion.current;
+    setUser(account);
+    setLoading(false);
+    setError('');
+    return account;
+  }, []);
+
+  const requestSignIn = useCallback(() => {
+    if (pendingSignIn.current) return pendingSignIn.current.promise;
+    const version = ++sessionVersion.current;
+    const controller = new AbortController();
+    let resolve!: SignInRequest['resolve'];
+    let reject!: SignInRequest['reject'];
+    const promise = new Promise<SessionUser | null>((yes, no) => { resolve = yes; reject = no; });
+    pendingSignIn.current = { promise, resolve, reject, controller };
+    // Revalidate the cookie so an expired session cannot keep adding locally.
+    readSession(controller.signal)
+      .then(account => {
+        if (version !== sessionVersion.current) return;
+        setUser(account);
+        setError('');
+        setLoading(false);
+        if (!account) setSignInOpen(true);
+      })
+      .catch(error => {
+        if (version !== sessionVersion.current) return;
+        pendingSignIn.current = null;
+        setLoading(false);
+        reject(error);
+      });
+    return promise;
+  }, []);
+
+  useEffect(() => () => {
+    ++sessionVersion.current;
+    pendingSignIn.current?.resolve(null);
+    pendingSignIn.current?.controller.abort();
+  }, []);
+
   const logout = async () => {
     await endSession();
-    window.location.replace('/login');
+    cancelSignIn();
+    setUser(null);
+    window.location.replace('/');
   };
   return (
-    <AuthContext.Provider value={{ user, loading, error, retry: () => setAttempt(value => value + 1), logout }}>
+    <AuthContext.Provider value={{ user, loading, error, retry: () => setAttempt(value => value + 1), signIn, requestSignIn, logout }}>
       {children}
+      {signInOpen && <SignInDialog onCancel={cancelSignIn} />}
     </AuthContext.Provider>
   );
 }

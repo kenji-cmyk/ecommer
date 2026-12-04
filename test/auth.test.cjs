@@ -1,6 +1,8 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const cds = require('@sap/cds')
+// Development must keep its local origins even with a deployed site configured.
+process.env.RUNWAY_FRONTEND_ORIGINS = 'https://configured.example'
 const startServer = require('../server')
 const { spawnSync } = require('node:child_process')
 
@@ -29,9 +31,23 @@ test('session authentication and User/Admin permissions', async t => {
     return { cookie: response.headers.get('set-cookie').split(';')[0], response, user: (await response.json()).user }
   }
   try {
-    await t.test('anonymous requests cannot read catalog, inventory, metadata or batches', async () => {
+    await t.test('guests can browse the public catalog without stock quantities', async () => {
       assert.deepEqual(await (await request('/auth/me')).json(), { user: null })
-      for (const path of ['/odata/v4/catalog/Looks', '/odata/v4/inventory/Summary', '/odata/v4/inventory/$metadata']) {
+      const response = await request('/odata/v4/catalog/Looks?$expand=items($expand=product($expand=variants))')
+      assert.equal(response.status, 200)
+      const looks = (await response.json()).value
+      assert.equal(looks.length, 6)
+      for (const look of looks) for (const item of look.items) for (const variant of item.product.variants) {
+        assert.equal(typeof variant.available, 'boolean')
+        assert.equal('stock' in variant, false)
+      }
+      for (const path of ['/odata/v4/catalog/$metadata', '/odata/v4/catalog/Products', '/odata/v4/catalog/Variants']) {
+        assert.equal((await request(path)).status, 200, path)
+      }
+      assert.equal((await post('/odata/v4/catalog/Looks', { ID: 'unauthorized-write', name: 'Invalid' })).status, 405)
+    })
+    await t.test('anonymous requests cannot access inventory, metadata or batches', async () => {
+      for (const path of ['/odata/v4/inventory/Summary', '/odata/v4/inventory/ProductStock', '/odata/v4/inventory/VariantStock', '/odata/v4/inventory/$metadata']) {
         assert.equal((await request(path)).status, 401, path)
       }
       assert.equal((await post('/odata/v4/inventory/$batch', { requests: [] })).status, 401)
@@ -68,13 +84,19 @@ test('session authentication and User/Admin permissions', async t => {
       const preflight = await request('/auth/login', { method: 'OPTIONS', headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'POST' } })
       assert.equal(preflight.status, 204)
       assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true')
+      for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173', 'https://configured.example']) {
+        const allowed = await request('/auth/me', { headers: { Origin: origin } })
+        assert.equal(allowed.status, 200, origin)
+        assert.equal(allowed.headers.get('access-control-allow-origin'), origin)
+      }
     })
     await t.test('login rotates the session and logout revokes it on the server', async () => {
       const replacement = await signIn('user', 'User123!', user.cookie)
       assert.notEqual(replacement.cookie, user.cookie)
-      assert.equal((await request('/odata/v4/catalog/Looks', { headers: { Cookie: user.cookie } })).status, 401)
+      assert.deepEqual(await (await request('/auth/me', { headers: { Cookie: user.cookie } })).json(), { user: null })
       assert.equal((await post('/auth/logout', {}, replacement.cookie)).status, 200)
-      assert.equal((await request('/odata/v4/catalog/Looks', { headers: { Cookie: replacement.cookie } })).status, 401)
+      assert.deepEqual(await (await request('/auth/me', { headers: { Cookie: replacement.cookie } })).json(), { user: null })
+      assert.equal((await request('/odata/v4/catalog/Looks')).status, 200)
     })
     await t.test('sessions expire after eight hours', async () => {
       const originalNow = Date.now

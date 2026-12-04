@@ -14,4 +14,9 @@ body{margin:0}
 .auth-account{display:flex;align-items:center;gap:12px;font:13px Helvetica,Arial,sans-serif}
 .auth-account button{padding:9px 12px;border:1px solid #ccc;background:#fff;color:#191a18;font:inherit;cursor:pointer}
 .auth-card :focus-visible,.auth-account button:focus-visible{outline:2px solid #526828;outline-offset:3px}
+.auth-browse{display:block;margin-top:20px;text-align:center;font-size:14px;color:inherit}
+.auth-card.auth-dialog{position:fixed;inset:0;margin:auto;height:fit-content;max-height:calc(100dvh - 32px);overflow:auto;color:#191a18}
+.auth-dialog::backdrop{background:#0006;backdrop-filter:blur(4px)}
+.auth-dialog-close{position:absolute;top:10px;right:10px;min-width:36px;min-height:36px;padding:0;border:0;background:transparent;font-size:24px;cursor:pointer}
+.auth-dialog-cancel{display:block;width:100%;margin-top:16px;padding:10px;border:0;background:transparent;color:inherit;font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
 @media(max-width:600px){.auth-card{padding:28px}.auth-account{font-size:12px}}
