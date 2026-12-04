@@ -1,4 +1,5 @@
 import { apiOrigin } from "./config";
+import { sessionFetch } from './session';
 
 export interface ProductStock {
   ID: string;
@@ -32,7 +33,7 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T[]> {
   );
   const rows: T[] = [];
   while (url) {
-    const response = await fetch(url, { signal });
+    const response = await sessionFetch(url, { signal });
     if (!response.ok) throw new Error("Không tải được dữ liệu kho.");
     const page: { value: T[]; "@odata.nextLink"?: string } =
       await response.json();

@@ -1,4 +1,5 @@
 import { apiOrigin } from "./config";
+import { sessionFetch } from './session';
 
 export interface Variant {
   ID: string;
@@ -48,7 +49,7 @@ export async function fetchLooks(signal: AbortSignal): Promise<Look[]> {
       "items($orderby=position;$expand=product($expand=variants($orderby=position)))",
   });
   try {
-    const response = await fetch(
+    const response = await sessionFetch(
       new URL("/odata/v4/catalog/Looks?" + query, apiOrigin),
       { signal: requestSignal },
     );

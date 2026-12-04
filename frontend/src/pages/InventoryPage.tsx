@@ -1,6 +1,7 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { fetchInventory, type ProductStock } from "../api/inventory";
 import { StockDetailDialog } from "../components/StockDetailDialog";
+import { AccountControls } from '../components/AccountControls';
 import "../styles/inventory.css";
 
 type Inventory = Awaited<ReturnType<typeof fetchInventory>>;
@@ -80,7 +81,7 @@ export default function InventoryPage() {
             Runway <b>/</b> Kho hàng
           </span>
         </div>
-        <a href="/">Xem runway ↗</a>
+        <div className="admin-account"><a href="/">Xem runway ↗</a><AccountControls /></div>
       </header>
       <main>
         <div className="heading">

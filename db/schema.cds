@@ -1,4 +1,4 @@
-namespace runway;
+namespace cmna.ruway;
 
 entity Looks {
   key ID              : String(12);

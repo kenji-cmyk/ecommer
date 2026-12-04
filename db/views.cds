@@ -1,7 +1,8 @@
-namespace runway;
+namespace cmna.ruway;
 
-using {runway as model} from './schema';
+using {cmna.ruway as model} from './schema';
 
+@cds.redirection.target: false
 view VariantStock as
   select from model.Variants {
     key ID,
@@ -12,6 +13,7 @@ view VariantStock as
         stock
   };
 
+@cds.redirection.target: false
 view ProductStock as
   select from model.Products as p
   left join model.Variants as v
@@ -37,6 +39,7 @@ view ProductStock as
     p.image,
     p.category;
 
+@cds.redirection.target: false
 view InventorySummary as
   select from ProductStock {
     key 1         as ID            : Integer,

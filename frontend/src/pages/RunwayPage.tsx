@@ -1,15 +1,17 @@
-﻿import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { fetchLooks, type Look } from "../api/catalog";
 import { SiteHeader } from "../components/SiteHeader";
 import { StylingBagDialog } from "../components/StylingBagDialog";
 import { Runway } from "../components/runway/Runway";
 import { useStylingBag } from "../hooks/useStylingBag";
+import { useAuth } from '../auth/AuthProvider';
 import "../styles/runway.css";
 
 // The animation controller owns transforms, cloned models and picker DOM inside this boundary.
 const AnimatedRunway = memo(Runway);
 
 export default function RunwayPage() {
+  const { user } = useAuth();
   const [looks, setLooks] = useState<Look[] | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -37,7 +39,7 @@ export default function RunwayPage() {
     );
     return [...unique.values()];
   }, [looks]);
-  const bag = useStylingBag(products);
+  const bag = useStylingBag(products, user!.id);
 
   return (
     <>

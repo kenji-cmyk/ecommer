@@ -1,8 +1,12 @@
+import { useAuth } from '../auth/AuthProvider';
+import { AccountControls } from './AccountControls';
+
 interface Props {
   count: number;
   onOpenBag: () => void;
 }
 export function SiteHeader({ count, onOpenBag }: Props) {
+  const { user } = useAuth();
   return (
     <header className="site-header shopify-section-group-header-group">
       <a aria-label="Runway home" className="brand" href="./">
@@ -14,6 +18,7 @@ export function SiteHeader({ count, onOpenBag }: Props) {
         />
       </a>
       <nav aria-label="Main navigation">
+        {user?.role === 'Admin' && <a href="/admin/">Quản lý kho</a>}
         <a href="./">{"Home"}</a>
         <a
           href="https://nike-makknzjs.myshopify.com/pages/nike-orbit"
@@ -33,6 +38,7 @@ export function SiteHeader({ count, onOpenBag }: Props) {
           {"Runway"}
         </a>
       </nav>
+      <AccountControls />
       <button aria-label="Open styling bag" id="open-bag" onClick={onOpenBag}>
         <svg
           aria-hidden="true"

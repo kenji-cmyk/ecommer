@@ -1,10 +1,8 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Product } from "../api/catalog";
 import type { BagItem } from "../lib/runway";
 
-const storageKey = "runway-styling-bag-v3";
-
-function readSavedEntries(): BagItem[] {
+function readSavedEntries(storageKey: string): BagItem[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
     if (!Array.isArray(saved)) return [];
@@ -23,8 +21,9 @@ function readSavedEntries(): BagItem[] {
   }
 }
 
-export function useStylingBag(products: Product[]) {
-  const [savedEntries, setEntries] = useState(readSavedEntries);
+export function useStylingBag(products: Product[], userId: string) {
+  const storageKey = `runway-styling-bag-v4:${userId}`;
+  const [savedEntries, setEntries] = useState(() => readSavedEntries(storageKey));
   const [message, setMessage] = useState("");
   const catalog = useMemo(
     () =>
@@ -50,7 +49,7 @@ export function useStylingBag(products: Product[]) {
     } catch {
       /* Keep the bag for this session. */
     }
-  }, [savedEntries]);
+  }, [savedEntries, storageKey]);
 
   useEffect(() => {
     if (!message) return;
