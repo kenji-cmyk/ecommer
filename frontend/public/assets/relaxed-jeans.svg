@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="560" viewBox="0 0 400 560">
+  <title>Relaxed blue jeans</title>
+  <defs>
+    <linearGradient id="denim" x1="0" x2="1">
+      <stop stop-color="#42647c"/>
+      <stop offset=".5" stop-color="#7090a4"/>
+      <stop offset="1" stop-color="#3c5d75"/>
+    </linearGradient>
+  </defs>
+  <path d="M104 34h192l19 208 23 286-117 8-21-273-21 273-117-8 23-286Z" fill="url(#denim)" stroke="#345267" stroke-width="3"/>
+  <g fill="none" stroke="#b7a58a" stroke-width="2">
+    <path d="M104 50h192M104 68h192M111 70q0 67-19 76M289 70q0 67 19 76M200 69v139l-13 28M192 72v113h8M104 149 79 514M296 149l25 365M65 514l113 8M222 522l113-8"/>
+    <path d="M125 35v34m50-34v34m50-34v34m50-34v34" stroke-width="5"/>
+  </g>
+  <circle cx="206" cy="59" r="4" fill="#c5b491"/>
+</svg>
