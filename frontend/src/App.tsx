@@ -12,29 +12,29 @@ function ProtectedApp() {
   const { user, loading, error, retry } = useAuth();
   useEffect(() => {
     const authPage = !user || location.pathname === '/login';
-    document.documentElement.lang = authPage || isAdmin ? 'vi' : 'en';
-    document.title = authPage ? 'Đăng nhập · Runway' : isAdmin ? 'Tổng quan kho · Runway' : 'Try the Look — Runway';
+    document.documentElement.lang = 'en';
+    document.title = authPage ? 'Sign in · Runway' : isAdmin ? 'Inventory overview · Runway' : 'Try the Look — Runway';
   }, [user]);
   if (loading || error) return (
     <main className="auth-screen"><section className="auth-card" role="status">
-      <p>{loading ? 'Đang kiểm tra đăng nhập…' : error}</p>
-      {error && <button className="auth-primary" onClick={retry}>Thử lại</button>}
+      <p>{loading ? 'Checking your session…' : error}</p>
+      {error && <button className="auth-primary" onClick={retry}>Try again</button>}
     </section></main>
   );
   if (!user) return <LoginPage />;
   if (location.pathname === '/login') return (
     <main className="auth-screen"><section className="auth-card">
-      <h1>Đã đăng nhập</h1>
-      <a className="auth-primary" href={user.role === 'Admin' ? '/admin/' : '/'}>Tiếp tục</a>
+      <h1>You are signed in</h1>
+      <a className="auth-primary" href={user.role === 'Admin' ? '/admin/' : '/'}>Continue</a>
       <AccountControls />
     </section></main>
   );
   if (isAdmin && user.role !== 'Admin') return (
     <main className="auth-screen"><section className="auth-card">
-      <p className="auth-kicker">403 · KHÔNG CÓ QUYỀN TRUY CẬP</p>
-      <h1>Khu vực quản trị</h1>
-      <p className="auth-description">Tài khoản của bạn không có quyền xem trang quản lý kho.</p>
-      <a className="auth-primary" href="/">Về Runway</a>
+      <p className="auth-kicker">403 · ACCESS DENIED</p>
+      <h1>Admin access required</h1>
+      <p className="auth-description">Your account does not have permission to view inventory.</p>
+      <a className="auth-primary" href="/">Back to Runway</a>
       <AccountControls />
     </section></main>
   );

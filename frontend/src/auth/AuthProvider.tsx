@@ -23,7 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     readSession(controller.signal)
       .then(setUser)
       .catch(() => {
-        if (!controller.signal.aborted) setError('Không kết nối được máy chủ. Vui lòng thử lại.');
+        if (!controller.signal.aborted) setError('Unable to connect to the server. Please try again.');
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     const unauthorized = () => setUser(null);

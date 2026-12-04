@@ -25,7 +25,7 @@ async function authRequest(path: string, body?: object, signal?: AbortSignal) {
     signal,
   });
   const data: { user: SessionUser | null; error?: string } = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Không thể xác thực tài khoản.');
+  if (!response.ok) throw new Error(data.error || 'Unable to authenticate your account.');
   return data.user;
 }
 

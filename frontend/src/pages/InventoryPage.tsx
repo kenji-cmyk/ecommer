@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { fetchInventory, type ProductStock } from "../api/inventory";
 import { StockDetailDialog } from "../components/StockDetailDialog";
-import { AccountControls } from '../components/AccountControls';
+import { SiteHeader } from '../components/SiteHeader';
 import "../styles/inventory.css";
 
 type Inventory = Awaited<ReturnType<typeof fetchInventory>>;
 const number = (value: number | undefined) =>
-  value === undefined ? "—" : Number(value).toLocaleString("vi-VN");
+  value === undefined ? "—" : Number(value).toLocaleString("en-US");
 
 export default function InventoryPage() {
   const [inventory, setInventory] = useState<Inventory | null>(null);
@@ -14,21 +14,21 @@ export default function InventoryPage() {
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<ProductStock | null>(null);
   const [loading, setLoading] = useState(true);
-  const [status, setStatus] = useState("Đang tải số liệu…");
+  const [status, setStatus] = useState("Loading inventory…");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    setStatus("Đang tải số liệu…");
+    setStatus("Loading inventory…");
     fetchInventory(controller.signal)
       .then((result) => {
         setInventory(result);
-        setStatus("Cập nhật lúc " + new Date().toLocaleTimeString("vi-VN"));
+        setStatus("Updated at " + new Date().toLocaleTimeString("en-US"));
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setStatus("Không tải được số liệu mới. Bấm Làm mới để thử lại.");
+          setStatus("Unable to load the latest inventory. Select Refresh to try again.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -45,62 +45,51 @@ export default function InventoryPage() {
   const metrics = [
     {
       id: "units",
-      label: "Tổng lượng tồn",
+      label: "Total stock",
       value: stats?.totalUnits,
-      note: "đơn vị sản phẩm",
+      note: "units in stock",
     },
     {
       id: "products",
-      label: "Sản phẩm",
+      label: "Products",
       value: stats?.productCount,
-      note: "mẫu trong danh mục",
+      note: "products in the catalog",
     },
     {
       id: "variants",
-      label: "Biến thể",
+      label: "Variants",
       value: stats?.variantCount,
-      note: "mã theo kích cỡ",
+      note: "size variants",
     },
     {
       id: "low",
-      label: "Sắp hết hàng",
+      label: "Low stock",
       value: stats?.lowStockCount,
-      note: "biến thể tồn ≤ 5",
+      note: "variants with 5 or fewer units",
     },
   ];
 
   return (
     <>
-      <header>
-        <div className="brand">
-          <img
-            src="https://reel-ref-try-the-look.vercel.app/assets/nike-logo.svg"
-            alt="Nike"
-          />
-          <span>
-            Runway <b>/</b> Kho hàng
-          </span>
-        </div>
-        <div className="admin-account"><a href="/">Xem runway ↗</a><AccountControls /></div>
-      </header>
+      <SiteHeader activePage="inventory" />
       <main>
         <div className="heading">
           <div>
-            <p className="kicker">QUẢN TRỊ DANH MỤC</p>
-            <h1>Tổng quan kho</h1>
+            <p className="kicker">CATALOG MANAGEMENT</p>
+            <h1>Inventory overview</h1>
           </div>
           <button
             id="refresh"
             disabled={loading}
             onClick={() => setAttempt(attempt + 1)}
           >
-            Làm mới
+            Refresh
           </button>
         </div>
         <p id="status" role="status">
           {status}
         </p>
-        <section className="metrics" aria-label="Thống kê kho">
+        <section className="metrics" aria-label="Inventory statistics">
           {metrics.map((metric) => (
             <article key={metric.id}>
               <span>{metric.label}</span>
@@ -112,26 +101,26 @@ export default function InventoryPage() {
         <section className="catalog">
           <div className="toolbar">
             <div>
-              <p className="kicker">CHI TIẾT TỒN KHO</p>
-              <h2>Danh mục sản phẩm</h2>
+              <p className="kicker">STOCK DETAILS</p>
+              <h2>Product catalog</h2>
             </div>
             <div className="filters">
               <input
                 id="search"
                 type="search"
-                aria-label="Tìm sản phẩm"
-                placeholder="Tìm tên sản phẩm…"
+                aria-label="Search products"
+                placeholder="Search by product name…"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
               <select
                 id="filter"
-                aria-label="Lọc hàng tồn"
+                aria-label="Filter inventory"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
               >
-                <option value="all">Tất cả sản phẩm</option>
-                <option value="low">Có size sắp hết</option>
+                <option value="all">All products</option>
+                <option value="low">Low-stock sizes</option>
               </select>
             </div>
           </div>
@@ -139,12 +128,12 @@ export default function InventoryPage() {
             <table>
               <thead>
                 <tr>
-                  <th>Sản phẩm</th>
-                  <th>Danh mục</th>
-                  <th>Biến thể</th>
-                  <th>Tồn kho</th>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th>Variants</th>
+                  <th>Stock</th>
                   <th>
-                    <span className="sr">Chi tiết</span>
+                    <span className="sr">Details</span>
                   </th>
                 </tr>
               </thead>
@@ -162,17 +151,17 @@ export default function InventoryPage() {
                     <td>{number(product.totalUnits)}</td>
                     <td>
                       <button
-                        aria-label={"Xem size " + product.name}
+                        aria-label={"View sizes for " + product.name}
                         onClick={() => setSelected(product)}
                       >
-                        Xem size
+                        View sizes
                       </button>
                     </td>
                   </tr>
                 ))}
                 {!loading && products.length === 0 && (
                   <tr>
-                    <td colSpan={5}>Không tìm thấy sản phẩm.</td>
+                    <td colSpan={5}>No products found.</td>
                   </tr>
                 )}
               </tbody>
@@ -180,7 +169,7 @@ export default function InventoryPage() {
           </div>
         </section>
         <p className="note">
-          Số lượng ban đầu là dữ liệu mẫu theo từng kích cỡ.
+          Initial stock quantities are sample data for each size.
         </p>
       </main>
       <StockDetailDialog

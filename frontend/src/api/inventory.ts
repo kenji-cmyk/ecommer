@@ -34,7 +34,7 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T[]> {
   const rows: T[] = [];
   while (url) {
     const response = await sessionFetch(url, { signal });
-    if (!response.ok) throw new Error("Không tải được dữ liệu kho.");
+    if (!response.ok) throw new Error("Unable to load inventory data.");
     const page: { value: T[]; "@odata.nextLink"?: string } =
       await response.json();
     rows.push(...page.value);

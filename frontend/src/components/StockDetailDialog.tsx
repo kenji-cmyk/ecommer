@@ -17,15 +17,15 @@ export function StockDetailDialog({ product, variants, onClose }: Props) {
       <div className="detail-head">
         <h2 id="detail-title">{product?.name}</h2>
         <button id="close" onClick={onClose}>
-          Đóng
+          Close
         </button>
       </div>
       <table>
         <thead>
           <tr>
-            <th>Kích cỡ</th>
-            <th>Mã biến thể</th>
-            <th>Tồn kho</th>
+            <th>Size</th>
+            <th>Variant ID</th>
+            <th>Stock</th>
           </tr>
         </thead>
         <tbody id="sizes">
@@ -35,7 +35,7 @@ export function StockDetailDialog({ product, variants, onClose }: Props) {
               <tr key={variant.ID}>
                 <td>{variant.size}</td>
                 <td>{variant.ID}</td>
-                <td>{variant.stock.toLocaleString("vi-VN")}</td>
+                <td>{variant.stock.toLocaleString("en-US")}</td>
               </tr>
             ))}
         </tbody>

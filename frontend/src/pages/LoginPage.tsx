@@ -13,11 +13,11 @@ export default function LoginPage() {
     setError('');
     try {
       const user = await login(username.trim(), password);
-      if (!user) throw new Error('Không thể đăng nhập.');
+      if (!user) throw new Error('Unable to sign in. Please try again.');
       const adminPath = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
       window.location.replace(adminPath || user.role === 'Admin' ? '/admin/' : '/');
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Không thể đăng nhập.');
+      setError(error instanceof Error ? error.message : 'Unable to sign in. Please try again.');
       setBusy(false);
     }
   }
@@ -26,17 +26,17 @@ export default function LoginPage() {
       <section className="auth-card" aria-labelledby="login-title">
         <a className="auth-brand" href="/">RUNWAY</a>
         <p className="auth-kicker">TRY THE LOOK</p>
-        <h1 id="login-title">Đăng nhập</h1>
-        <p className="auth-description">Đăng nhập để khám phá các Look và sử dụng tài khoản của bạn.</p>
+        <h1 id="login-title">Sign in</h1>
+        <p className="auth-description">Sign in to explore the looks and save your favorite pieces.</p>
         <form onSubmit={submit}>
-          <label htmlFor="username">Tên đăng nhập</label>
+          <label htmlFor="username">Username</label>
           <input id="username" name="username" autoComplete="username" required maxLength={80}
             value={username} onChange={event => setUsername(event.target.value)} disabled={busy} />
-          <label htmlFor="password">Mật khẩu</label>
+          <label htmlFor="password">Password</label>
           <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={1024}
             value={password} onChange={event => setPassword(event.target.value)} disabled={busy} />
           {error && <p className="auth-error" role="alert">{error}</p>}
-          <button className="auth-primary" type="submit" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+          <button className="auth-primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
       </section>
     </main>

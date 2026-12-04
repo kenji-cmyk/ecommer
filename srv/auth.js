@@ -108,19 +108,19 @@ function mountAuth(app) {
       const attempts = previous?.until > now ? previous : { count: 0, until: now + failureWindow }
       if (attempts.count >= 10) {
         res.set('Retry-After', String(Math.ceil((attempts.until - now) / 1000)))
-        return res.status(429).json({ error: 'Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau.' })
+        return res.status(429).json({ error: 'Too many failed sign-in attempts. Please try again later.' })
       }
       attempts.count++
       failures.set(key, attempts)
       const { username, password } = req.body || {}
       if (typeof username !== 'string' || typeof password !== 'string' || username.length > 80 || password.length > 1024) {
-        return res.status(400).json({ error: 'Vui lòng nhập tên đăng nhập và mật khẩu hợp lệ.' })
+        return res.status(400).json({ error: 'Please enter a valid username and password.' })
       }
       const account = accounts.get(username)
       const [, salt, hash] = (account?.passwordHash || dummyHash).split(':')
       const derived = await deriveKey(password, salt, 64)
       if (!timingSafeEqual(derived, Buffer.from(hash, 'hex')) || !account) {
-        return res.status(401).json({ error: 'Tên đăng nhập hoặc mật khẩu không đúng.' })
+        return res.status(401).json({ error: 'Incorrect username or password.' })
       }
       failures.delete(key)
       revokeSession(req)
