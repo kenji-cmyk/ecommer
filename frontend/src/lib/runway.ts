@@ -23,7 +23,8 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
   if (customElements.get('runway-section')) return;
 
   // walk physics: [spring stiffness, follow delay per place in line (s)] — critically damped, never overshoots
-  const FEEL: Record<string, [number, number]> = { soft: [60, 0.05], balanced: [95, 0.04], snappy: [160, 0.03] };
+  const FEEL: Record<string, [number, number]> = { soft: [400, 0.012], balanced: [900, 0.008], snappy: [1600, 0.004] };
+  const ZOOM_DURATION = 240; // Matches the popup transform transition in runway.css.
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const TAU = Math.PI * 2;
 
@@ -384,7 +385,7 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
         if (this.lbModel) this.flip(this.lbModel, src, false);
         this.classList.remove('rw--zoom');
         this.lb.setAttribute('aria-hidden', 'true');
-        this._zoomT = window.setTimeout(() => { if (!this.zoomed) { this.lbStage.replaceChildren(); this.lbModel = null; } }, 950);
+        this._zoomT = window.setTimeout(() => { if (!this.zoomed) { this.lbStage.replaceChildren(); this.lbModel = null; } }, this.reduce ? 0 : ZOOM_DURATION);
         if (hadFocus) this.stage.focus({ preventScroll: true });
       }
     }
@@ -666,7 +667,11 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
       const dt = this.last ? Math.min(0.034, (t - this.last) / 1000) : 1 / 60;
       this.last = t;
       let busy = false;
+      let frontReady = true;
       const K = this.K, C = this.C, sub = 3, h = dt / sub;
+      // Stop once the remaining movement is below a pixel at the current stage size.
+      const positionTolerance = 0.75 / Math.max(this.W, this.modelH, 1);
+      const velocityTolerance = positionTolerance * 60;
 
       if (this.mode === 'ring' || this.mode === 'scroll') {
         // one spring drives the whole ring / scroll line
@@ -679,8 +684,9 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
             this.cur += this.vel * h;
           }
         }
-        if (Math.abs(this.cur - this.target) > 0.0005 || Math.abs(this.vel) > 0.0005) busy = true;
+        if (Math.abs(this.cur - this.target) > positionTolerance || Math.abs(this.vel) > velocityTolerance) busy = true;
         else { this.cur = this.target; this.vel = 0; }
+        frontReady = !busy;
         this.renderAll();
       } else {
         const N = this.N;
@@ -689,7 +695,7 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
           if (Math.abs(goal - s.prev) > N / 2) { s.trip = true; s.from = s.x; }
           s.prev = goal;
           if (this.reduce) { s.x = s.g = goal; s.v = 0; s.trip = false; this.mode === 'classic' ? this.placeClassic(s) : this.placeLine(s); continue; }
-          const tau = this.dragging ? 0.016 : s.trip ? 0.1 : 0.03 + this.lag * Math.min(goal, 4);
+          const tau = this.dragging ? 0.016 : s.trip ? 0.04 : 0.016 + this.lag * Math.min(goal, 4);
           s.g += (goal - s.g) * (1 - Math.exp(-dt / tau));
           for (let j = 0; j < sub; j++) {
             const acc = -K * (s.x - s.g) - C * s.v;
@@ -697,13 +703,16 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
             s.x += s.v * h;
           }
           if (s.trip && Math.abs(s.x - goal) < 0.02) s.trip = false;
-          if (Math.abs(s.x - goal) > 0.0006 || Math.abs(s.v) > 0.0006 || Math.abs(s.g - goal) > 0.0006) busy = true;
+          const unsettled = Math.abs(s.x - goal) > positionTolerance || Math.abs(s.v) > velocityTolerance || Math.abs(s.g - goal) > positionTolerance;
+          if (unsettled) busy = true;
           else { s.x = s.g = goal; s.v = 0; s.trip = false; }
+          if (goal === 0 && unsettled) frontReady = false;
           this.mode === 'classic' ? this.placeClassic(s) : this.placeLine(s);
         }
       }
       const moving = busy || this.dragging;
-      if (moving) this.setStill(false);
+      // Background models may finish following without delaying the active hero.
+      this.setStill(frontReady && !this.dragging);
       if (moving && this.visible && !document.hidden) this.raf = requestAnimationFrame(this.step);
       else { this.raf = 0; if (!moving) this.setStill(true); }
     }
@@ -769,9 +778,11 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
     // restart a one-shot CSS animation keyed on a class
     replay(el: HTMLElement, cls: string) {
       if (!el) return;
-      el.classList.remove(cls);
-      void el.offsetWidth;
       el.classList.add(cls);
+      el.getAnimations({ subtree: true }).forEach((animation) => {
+        const target = (animation.effect as KeyframeEffect | null)?.target;
+        if (animation instanceof CSSAnimation && (target === el || target instanceof Element && target.parentElement === el)) animation.currentTime = 0;
+      });
     }
 
     setIndex(i: number, opts: { silent?: boolean } = {}) {
@@ -811,8 +822,7 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
       this.panels.forEach((p, j) => {
         const on = j === i;
         p.hidden = !on;
-        p.classList.remove('is-in');
-        if (on && !opts.silent) { void p.offsetWidth; p.classList.add('is-in'); }
+        p.classList.toggle('is-in', on && !opts.silent);
       });
       const active = this.panels[i];
       if (this.piecesEl && active) {
@@ -872,8 +882,10 @@ export function registerRunway(bag: { add(items: BagItem[]): Promise<void> }) {
     }
     restartAutoBar() {
       const t = this.ticks[this.index];
-      this.ticks.forEach((x) => x.classList.remove('is-run'));
-      if (this.playing && t) { void t.offsetWidth; t.classList.add('is-run'); }
+      this.ticks.forEach((x) => x.classList.toggle('is-run', this.playing && x === t));
+      if (this.playing && t) t.getAnimations({ subtree: true }).forEach((animation) => {
+        if (animation instanceof CSSAnimation && animation.animationName === 'rw-fill') animation.currentTime = 0;
+      });
       this.schedule();
     }
 

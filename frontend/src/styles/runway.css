@@ -2441,27 +2441,24 @@ runway-section.is-dragging .rw__cursor-label {
 }
 
 .rw__tick[aria-current="true"] .rw__tick-name {
-  animation: rw-name-in 1.1s var(--rw-ease) backwards .1s
+  animation: rw-name-in .2s var(--rw-ease) backwards
 }
 
 .rw__label.is-swap {
-  animation: rw-fade .8s var(--rw-ease)
+  animation: rw-fade .15s var(--rw-ease)
 }
 
 /* ---- product list ---- */
 .rw__look-panel.is-in .rw__item {
-  animation: rw-item-in 1.1s var(--rw-ease) backwards;
-  animation-delay: calc(var(--i, 0) * 85ms + 140ms)
+  animation: rw-card-in .18s var(--rw-ease)
 }
 
 .rw__look-panel.is-in .rw__media {
-  animation: rw-curtain 1.2s var(--rw-ease) backwards;
-  animation-delay: calc(var(--i, 0) * 85ms + 200ms)
+  animation: none
 }
 
 .rw__look-panel.is-in .rw__media img {
-  animation: rw-media-in 1.8s var(--rw-ease) backwards;
-  animation-delay: calc(var(--i, 0) * 85ms + 200ms)
+  animation: none
 }
 
 .rw__media img,
@@ -2642,11 +2639,11 @@ runway-section.rw--cards .rw__item {
 }
 
 .rw__look-panel.is-in .rw__bundle-row {
-  animation: rw-rise 1s var(--rw-ease) backwards .38s
+  animation: none
 }
 
 .rw__look-panel.is-in .rw__bundle .rw__cta {
-  animation: rw-rise 1s var(--rw-ease) backwards .46s
+  animation: none
 }
 
 .rw__msg:not(:empty) {
@@ -2732,7 +2729,7 @@ runway-section.rw--popup .rw__hero .rw__pins {
 .rw__heroes,
 .rw__head,
 .rw__walk {
-  transition: opacity .7s var(--rw-ease) .2s
+  transition: opacity .18s var(--rw-ease)
 }
 
 runway-section.rw--zoom .rw__actors,
@@ -2741,7 +2738,7 @@ runway-section.rw--zoom .rw__head,
 runway-section.rw--zoom .rw__walk {
   opacity: 0;
   pointer-events: none;
-  transition: opacity .35s ease
+  transition: opacity .18s ease
 }
 
 .rw__lb {
@@ -2750,7 +2747,7 @@ runway-section.rw--zoom .rw__walk {
   z-index: 40;
   visibility: hidden;
   pointer-events: none;
-  transition: visibility 0s linear .95s
+  transition: visibility 0s linear .24s
 }
 
 runway-section.rw--zoom .rw__lb {
@@ -2765,12 +2762,12 @@ runway-section.rw--zoom .rw__lb {
   inset: 0;
   background: var(--rw-stage);
   opacity: 0;
-  transition: opacity .6s var(--rw-ease) .15s
+  transition: opacity .18s var(--rw-ease)
 }
 
 runway-section.rw--zoom .rw__lb::before {
   opacity: 1;
-  transition: opacity .45s ease
+  transition: opacity .18s ease
 }
 
 .rw__lb-stage {
@@ -2786,7 +2783,7 @@ runway-section.rw--zoom .rw__lb::before {
   position: relative;
   flex: 0 0 auto;
   cursor: default;
-  transition: transform .95s var(--rw-ease)
+  transition: transform .24s var(--rw-ease)
 }
 
 runway-section.rw--zoom .rw__lb .rw__pins {
@@ -2796,8 +2793,7 @@ runway-section.rw--zoom .rw__lb .rw__pins {
 }
 
 runway-section.rw--zoom .rw__lb .rw__pin-dot {
-  animation: rw-pin-in .9s var(--rw-ease-spring) backwards;
-  animation-delay: calc(var(--pi, 1) * 110ms + .6s)
+  animation: rw-pin-in .18s var(--rw-ease-spring)
 }
 
 .rw__lb-top {
@@ -2812,13 +2808,13 @@ runway-section.rw--zoom .rw__lb .rw__pin-dot {
   padding: 32px 32px 0 56px;
   opacity: 0;
   transform: translateY(-10px);
-  transition: opacity .3s ease, transform .5s var(--rw-ease)
+  transition: opacity .18s ease, transform .24s var(--rw-ease)
 }
 
 runway-section.rw--zoom .rw__lb-top {
   opacity: 1;
   transform: none;
-  transition: opacity .8s var(--rw-ease) .35s, transform 1s var(--rw-ease) .35s
+  transition: opacity .18s var(--rw-ease), transform .24s var(--rw-ease)
 }
 
 .rw__lb-cap {
@@ -2894,7 +2890,7 @@ runway-section.rw--zoom .rw__lb-top {
 
 runway-section.rw--zoom .rw__lb-hint {
   opacity: 1;
-  transition: opacity 1s var(--rw-ease) 1.1s
+  transition: opacity .18s var(--rw-ease)
 }
 
 .rw__walk {
@@ -2934,8 +2930,7 @@ runway-section.rw--zoom .rw__lb-hint {
   }
 
   runway-section .rw__look-panel.is-in .rw__item {
-    animation: rw-card-in .9s var(--rw-ease) backwards;
-    animation-delay: calc(var(--i, 0) * 80ms + 100ms)
+    animation: rw-card-in .18s var(--rw-ease)
   }
 
   runway-section .rw__look-panel.is-in .rw__media,
@@ -2944,11 +2939,11 @@ runway-section.rw--zoom .rw__lb-hint {
   }
 
   runway-section .rw__look-panel.is-in .rw__mhead {
-    animation: rw-fade .8s var(--rw-ease)
+    animation: none
   }
 
   runway-section .rw__look-panel.is-in .rw__bundle .rw__cta {
-    animation: rw-rise 1s var(--rw-ease) backwards .3s
+    animation: none
   }
 
   runway-section .rw__item:active .rw__media img {
@@ -3330,6 +3325,7 @@ runway-section.rw--zoom .rw__lb-hint {
   .rw__cursor-in,
   .rw__name,
   .rw__item::after,
+  .rw__lb,
   .rw__lb-model,
   .rw__lb::before,
   .rw__lb-top,
