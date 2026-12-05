@@ -1,10 +1,11 @@
-const { INSERT } = require('@sap/cds').ql
+const cds = require('@sap/cds')
+const { INSERT } = cds.ql
 const { ACTIVITY_KIND, ORDER_STATUS, REQUEST_STATUS, PAYMENT_PLAN } = require('../constants/shop')
 const { depositFor } = require('../domain/pricing')
 const { fingerprint } = require('../utils/idempotency')
 const { validateCartShape } = require('../utils/validation')
 
-function createOrderHandlers({ Purchases, PurchaseItems, pricing, inventory, orders, isReplay }) {
+function createOrderHandlers({ Purchases, PurchaseItems, pricing, inventory, orders, wallet, isReplay }) {
   async function checkout(req) {
     const { ID, items, expectedCents } = req.data
     const paymentPlan = req.data.paymentPlan || PAYMENT_PLAN.FULL
@@ -39,11 +40,13 @@ function createOrderHandlers({ Purchases, PurchaseItems, pricing, inventory, ord
 
     await inventory.reserveStock(req, lines)
     await INSERT.into(PurchaseItems).entries(lines.map(line => ({ ...line, purchase_ID: ID })))
-    await INSERT.into(Purchases).entries({
-      owner, kind: ACTIVITY_KIND.PAYMENT, orderID: ID,
+    const payment = {
+      ID: cds.utils.uuid(), owner, kind: ACTIVITY_KIND.PAYMENT, orderID: ID,
       amount: paymentPlan === PAYMENT_PLAN.DEPOSIT ? depositAmount : amount,
       status: REQUEST_STATUS.PENDING, requestedBy: owner,
-    })
+    }
+    await INSERT.into(Purchases).entries(payment)
+    await wallet.applyMovement(req, payment, -payment.amount)
 
     return ID
   }

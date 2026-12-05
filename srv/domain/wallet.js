@@ -13,7 +13,7 @@ function createWallet({ Wallets, WalletEntries }) {
         .where({ owner, balance: { '>=': -signedAmount } })
 
       if (!debited) {
-        req.reject(409, 'Insufficient wallet balance. Top up the wallet before approval.')
+        req.reject(409, 'Insufficient wallet balance. Top up your wallet before continuing.')
       }
     } else {
       const credited = await UPDATE(Wallets)

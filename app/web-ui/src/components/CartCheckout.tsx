@@ -62,7 +62,7 @@ export function CartCheckout({ cart, onOrdered }: { cart: CartLine[]; onOrdered:
         </fieldset>
         <p>Requested payment: <strong>{money.format(Number(paymentPlan === 'deposit' ? value.depositCents : value.totalCents) / 100)}</strong>.
           {paymentPlan === 'deposit' && <> Remaining after approval: <strong>{money.format((Number(value.totalCents) - Number(value.depositCents)) / 100)}</strong>.</>}</p>
-        <p className="bag-note">Stock is reserved when you place the order. Wallet funds are charged only after admin approval. Top up your wallet before approval.</p>
+        <p className="bag-note">Stock is reserved when you place the order. Your wallet is charged when you place the order. If the request is rejected, the amount is returned to your wallet.</p>
       </>}
       {quote?.key === key && quote.error && <button onClick={() => setAttempt(value => value + 1)}>Retry total</button>}
     </>}

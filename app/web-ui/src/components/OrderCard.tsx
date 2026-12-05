@@ -44,7 +44,7 @@ export function OrderCard({ row, requests, admin, busy, onAction }: { row: Activ
       return <li key={step} className={done ? 'is-complete' : ''}>{step}</li>;
     })}</ol>}
     {pending && <p className="pending-notice">{pending.kind === 'refund' ? 'Refund' : 'Payment'} of {amountLabel(pending.amount)} is awaiting admin approval.
-      {pending.kind === 'payment' && ' Your wallet will be charged after approval.'}</p>}
+      </p>}
     {!closed && <div className="activity-actions">
       {!admin && !pending && paid === 0 && <>
         <button className="shop-primary" disabled={busy} onClick={() => onAction('payDeposit', row)}>Request 50% deposit</button>

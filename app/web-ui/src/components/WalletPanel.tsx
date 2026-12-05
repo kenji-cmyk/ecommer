@@ -97,7 +97,7 @@ export function WalletPanel({ admin = false }: { admin?: boolean }) {
 
   return <section className="shop-panel">
     {!admin && <>
-      <div className="wallet-balance"><h2>Available balance</h2><strong>{activity ? amountLabel(balance) : '…'}</strong><p>Payments and refunds take effect after admin approval.</p></div>
+      <div className="wallet-balance"><h2>Available balance</h2><strong>{activity ? amountLabel(balance) : '…'}</strong><p>Orders are charged at checkout. Refunds require admin approval.</p></div>
       <form onSubmit={event => { event.preventDefault(); perform(async () => {
         await submitShopRequest(user!.id, 'deposit', { cents: Math.round(Number(amount) * 100) });
         setAmount(''); setTab('topups'); setMessage('Wallet top-up submitted for approval.');
@@ -140,9 +140,9 @@ export function WalletPanel({ admin = false }: { admin?: boolean }) {
           <p>{amountLabel(Number(selected.paidAmount) - Number(selected.refundedAmount))} will return to the wallet after approval. The order will close and reserved stock will return to inventory.</p>
           <label>Refund reason<textarea required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
         </> : confirmation.action === 'cancel' || (confirmation.action === 'reject' && selected.kind === 'order')
-          ? <p>This unpaid order will close and reserved stock will return to inventory.</p>
-          : confirmation.action === 'reject' ? <p>This request will be rejected. Wallet funds will remain unchanged.</p>
-          : <p>{amountLabel(selected.amount)} will be {selected.kind === 'payment' ? 'deducted from' : 'credited to'} {selected.owner}'s wallet.
+          ? <p>The order will close, reserved stock will return to inventory, and any amount charged at checkout will return to the wallet.</p>
+          : confirmation.action === 'reject' ? <p>This request will be rejected. Any amount charged at checkout will return to the wallet.</p>
+          : <p>{selected.kind === 'payment' ? 'The payment will be approved.' : `${amountLabel(selected.amount)} will be credited to ${selected.owner}'s wallet.`}
             {selected.kind === 'refund' && ' The order will close and reserved stock will return to inventory.'}</p>}
         {message && <p className="shop-error" role="alert">{message}</p>}
         <div className="activity-actions"><button className="shop-primary" disabled={busy || (confirmation.action === 'refund' && !reason.trim())}>{busy ? 'Processing…' : 'Confirm'}</button>

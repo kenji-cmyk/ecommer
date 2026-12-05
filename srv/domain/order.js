@@ -8,7 +8,7 @@ function isClosed(order) {
   return CLOSED_STATUSES.includes(order.status)
 }
 
-function createOrders({ Purchases, inventory }) {
+function createOrders({ Purchases, inventory, wallet }) {
   async function findOrderFor(req, orderID, allowAdmin = false) {
     const order = orderID && await SELECT.one.from(Purchases)
       .where({ ID: orderID, kind: ACTIVITY_KIND.ORDER })
@@ -43,6 +43,13 @@ function createOrders({ Purchases, inventory }) {
 
     if (!updated) {
       req.reject(409, 'Order changed. Refresh and try again.')
+    }
+
+    const pending = await findPendingRequest(order.ID)
+    if (pending?.kind === ACTIVITY_KIND.PAYMENT) {
+      const { WalletEntries } = require('@sap/cds').entities('cmna.ruway')
+      const reserved = await SELECT.one.from(WalletEntries).where({ activityID: pending.ID, kind: ACTIVITY_KIND.PAYMENT })
+      if (reserved) await wallet.applyMovement(req, { ...pending, kind: ACTIVITY_KIND.REFUND }, Number(pending.amount))
     }
 
     await UPDATE(Purchases)

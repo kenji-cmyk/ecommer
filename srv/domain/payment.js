@@ -9,7 +9,7 @@ const APPROVED_STATUS = Object.freeze({
   [ACTIVITY_KIND.REFUND]: REQUEST_STATUS.REFUNDED,
 })
 
-function createPayments({ Purchases, orders, wallet, inventory }) {
+function createPayments({ Purchases, WalletEntries, orders, wallet, inventory }) {
   async function collectPayment(req, payment, order, amount) {
     if (!order || amount <= 0 || Number(order.paidAmount) + amount > Number(order.amount)) {
       req.reject(409, 'Payment exceeds the remaining order balance.')
@@ -25,7 +25,8 @@ function createPayments({ Purchases, orders, wallet, inventory }) {
       req.reject(409, 'Order changed. Refresh and try again.')
     }
 
-    await wallet.applyMovement(req, payment, -amount)
+    const reserved = await SELECT.one.from(WalletEntries).where({ activityID: payment.ID, kind: ACTIVITY_KIND.PAYMENT })
+    if (!reserved) await wallet.applyMovement(req, payment, -amount)
   }
 
   async function refundPayment(req, refund, order, amount) {
@@ -81,6 +82,9 @@ function createPayments({ Purchases, orders, wallet, inventory }) {
       req.reject(409, 'This request has already been processed.')
     }
     if (decision === DECISION.REJECT) {
+      const reserved = current.kind === ACTIVITY_KIND.PAYMENT &&
+        await SELECT.one.from(WalletEntries).where({ activityID: current.ID, kind: ACTIVITY_KIND.PAYMENT })
+      if (reserved) await wallet.applyMovement(req, { ...current, kind: ACTIVITY_KIND.REFUND }, amount)
       return request.ID
     }
 
