@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
+import { navigate } from '../lib/navigation';
 
 export function AccountControls() {
   const { user, loading, requestSignIn, logout } = useAuth();
@@ -16,7 +17,7 @@ export function AccountControls() {
     setError('');
     try {
       const account = await requestSignIn();
-      if (account?.role === 'Admin') window.location.assign('/admin/');
+      if (account?.role === 'Admin') navigate('/admin/');
     }
     catch { setError('Unable to sign in. Please try again.'); }
     finally { setBusy(false); }

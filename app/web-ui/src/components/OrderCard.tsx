@@ -24,15 +24,35 @@ export function RequestCard({ row, admin, busy, onAction }: { row: Activity; adm
   </article>;
 }
 
-export function OrderCard({ row, requests, admin, busy, onAction }: { row: Activity; requests: Activity[]; admin: boolean; busy: boolean; onAction: OnAction }) {
+export function OrderCard({ row, requests, images, admin, busy, onAction, detailed = false }: { row: Activity; requests: Activity[]; images: Map<string, string>; admin: boolean; busy: boolean; onAction: OnAction; detailed?: boolean }) {
   const paid = Number(row.paidAmount), refunded = Number(row.refundedAmount), total = Number(row.amount);
   const pending = requests.find(request => request.status === 'pending');
   const closed = ['cancelled', 'rejected', 'refunded', 'completed'].includes(row.status);
   const steps = row.paymentPlan === 'deposit' ? ['Order placed', '50% deposit approved', 'Fully paid'] : ['Order placed', 'Fully paid'];
+  if (!detailed) return <article className="order-card order-summary">
+    <a className="order-summary-link" href={`${admin ? '/admin/orders/' : '/orders/'}${row.ID}`}>
+      <span><strong>Order #{row.ID.slice(0, 8)}</strong>
+        <span className="order-summary-meta">{admin && <>{row.owner} · </>}{new Date(row.createdAt).toLocaleDateString()} · {row.items.reduce((count, item) => count + item.quantity, 0)} items</span>
+      </span>
+      <span className="order-summary-end"><strong>{amountLabel(total)}</strong><span className={`status-badge status-${row.status}`}>{statusLabel(row.status)}</span><span className="order-summary-view">View details →</span></span>
+    </a>
+  </article>;
   return <article className="order-card">
     <div className="activity-title"><h4>Order #{row.ID.slice(0, 8)}</h4><span className={`status-badge status-${row.status}`}>{statusLabel(row.status)}</span></div>
     <p className="activity-meta">{admin && <>{row.owner} · </>}{new Date(row.createdAt).toLocaleString()} · {row.paymentPlan === 'deposit' ? '50% deposit plan' : 'Full payment plan'}</p>
-    <ul className="order-items">{row.items.map(item => <li key={item.variantID}>{item.name} · Size {item.size} × {item.quantity}</li>)}</ul>
+    <section className="order-details" aria-label="Order items">
+      <h3>Items</h3>
+      <p className="order-reference">Order ID {row.ID.slice(0, 8)}</p>
+      <ul className="order-items">{row.items.map(item => <li key={item.variantID}>
+        <span className="order-image">
+          {images.get(item.variantID) && <img src={images.get(item.variantID)} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true; }} />}
+        </span>
+        <div className="order-item-info"><strong>{item.name}</strong><span>Size {item.size} · Quantity {item.quantity}</span>
+          <span>{amountLabel(item.unitCents)} each</span></div>
+        <strong className="order-line-total">{amountLabel(Number(item.unitCents) * item.quantity)}</strong>
+      </li>)}</ul>
+      <p className="order-details-note">Item prices are before any bundle discount. The order total includes discounts.</p>
+    </section>
     <dl className="order-amounts">
       <div><dt>Total</dt><dd>{amountLabel(total)}</dd></div>
       <div><dt>Paid</dt><dd>{amountLabel(paid)}</dd></div>

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { readSession, login as startSession, logout as endSession, type SessionUser } from '../api/session';
 import { SignInDialog } from '../components/SignInDialog';
+import { navigate } from '../lib/navigation';
 import '../styles/auth.css';
 
 interface AuthState {
@@ -120,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await endSession();
     cancelSignIn();
     setUser(null);
-    window.location.replace('/');
+    navigate('/', true);
   };
   return (
     <AuthContext.Provider value={{ user, loading, error, retry: () => setAttempt(value => value + 1), signIn, requestSignIn, logout }}>

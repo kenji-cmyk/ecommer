@@ -1,4 +1,5 @@
 import { SignInForm } from '../components/SignInForm';
+import { navigate } from '../lib/navigation';
 
 export default function LoginPage({ admin }: { admin: boolean }) {
   return (
@@ -10,8 +11,8 @@ export default function LoginPage({ admin }: { admin: boolean }) {
         <p className="auth-description">{admin ? 'Sign in to manage inventory and payment requests.' : 'Access your wallet, orders and shopping cart.'}</p>
         <SignInForm onSuccess={user => {
           const adminPath = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
-          const walletPath = location.pathname.replace(/\/$/, '') === '/wallet';
-          window.location.replace(adminPath || walletPath ? location.pathname : user.role === 'Admin' ? '/admin/' : '/');
+          const walletPath = ['/wallet', '/checkout'].includes(location.pathname.replace(/\/$/, '')) || location.pathname.startsWith('/wallet/') || location.pathname.startsWith('/orders/');
+          if (!adminPath && !walletPath) navigate(user.role === 'Admin' ? '/admin/' : '/', true);
         }} />
         <a className="auth-browse" href="/">Continue browsing</a>
       </section>

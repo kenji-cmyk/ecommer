@@ -110,8 +110,8 @@ export function useStylingBag(products: Product[], userId?: string) {
     message,
     rows: entries.map((entry) => ({ ...entry, ...catalog.get(entry.id)! })),
     count: entries.reduce((sum, entry) => sum + entry.quantity, 0),
-    completeOrder: () => {
-      const purchased = new Map(entries.map(entry => [entry.id, entry.quantity]));
+    completeOrder: (items: BagItem[]) => {
+      const purchased = new Map(items.map(entry => [entry.id, entry.quantity]));
       setSaved(previous => previous.storageKey !== storageKey ? previous : {
         storageKey,
         entries: previous.entries.map(entry => ({

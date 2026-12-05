@@ -8,7 +8,7 @@ export interface Activity {
   orderID: string | null; paymentPlan: 'deposit' | 'full'; depositAmount: number;
   paidAmount: number; refundedAmount: number; reason: string | null;
   requestedBy: string | null; processedBy: string | null; processedAt: string | null;
-  items: { variantID: string; name: string; size: string; quantity: number }[];
+  items: { variantID: string; name: string; size: string; quantity: number; unitCents: number }[];
 }
 
 export interface CheckoutQuote { totalCents: number; depositCents: number; depositPercent: number }

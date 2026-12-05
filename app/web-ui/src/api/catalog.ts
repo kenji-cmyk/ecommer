@@ -41,6 +41,21 @@ export const money = new Intl.NumberFormat("en-US", {
   currency: "USD",
 });
 
+export async function fetchProductImages(signal: AbortSignal): Promise<Map<string, string>> {
+  let url: URL | undefined = new URL('/odata/v4/catalog/Products?$expand=variants($select=ID)&$select=image', apiOrigin);
+  const images = new Map<string, string>();
+  while (url) {
+    const response = await sessionFetch(url, { signal });
+    if (!response.ok) throw new Error('Product images could not be loaded.');
+    const page: { value: { image: string; variants: { ID: string }[] }[]; '@odata.nextLink'?: string } = await response.json();
+    for (const product of page.value) {
+      for (const variant of product.variants) images.set(variant.ID, product.image);
+    }
+    url = page['@odata.nextLink'] ? new URL(page['@odata.nextLink'], url) : undefined;
+  }
+  return images;
+}
+
 export async function fetchLooks(signal: AbortSignal): Promise<Look[]> {
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
   const query = new URLSearchParams({

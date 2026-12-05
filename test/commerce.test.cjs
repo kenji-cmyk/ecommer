@@ -74,6 +74,12 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
     assert.ok(entry.createdAt && entry.modifiedAt)
     assert.equal(await balance(), total * 10)
     assert.equal((await ledger()).length, 1)
+    const topupQuery = `Activity?$filter=ID%20eq%20${ID}%20and%20kind%20eq%20'deposit'`
+    const entryQuery = `Ledger?$filter=ID%20eq%20${entry.ID}`
+    assert.equal((await shop('buyer', topupQuery))[0].ID, ID)
+    assert.equal((await shop('buyer', entryQuery))[0].ID, entry.ID)
+    assert.equal((await shop('other', topupQuery)).length, 0)
+    assert.equal((await shop('other', entryQuery)).length, 0)
     await decide(ID, 'reject', 409)
   })
   await t.test('CDS annotations validate required fields, amounts, quantities and enum values', async () => {
@@ -241,6 +247,29 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
       db.prepare('DELETE FROM cmna_ruway_Variants WHERE ID = ?').run(id)
       db.close()
     }
+  })
+  await t.test('order lines retain their price and catalog images can be matched by variant', async () => {
+    const { ID } = await create('full')
+    const order = await orderBy(ID)
+    const response = await fetch(base + '/odata/v4/catalog/Products?$expand=variants($select=ID)&$select=image')
+    assert.equal(response.status, 200)
+    const products = (await response.json()).value
+    for (const item of order.items) {
+      assert.ok(Number(item.unitCents) > 0)
+      assert.ok(products.find(product => product.variants.some(variant => variant.ID === item.variantID))?.image)
+    }
+    await shop('buyer', 'cancelOrder', { ID })
+  })
+  await t.test('order detail queries return the order and requests only to authorized accounts', async () => {
+    const { ID, payment } = await create('full')
+    const { activityPath } = await import('../app/web-ui/src/api/activityPath.ts')
+    const path = activityPath('buyer', ID)
+    const buyerRows = await shop('buyer', path)
+    assert.ok(buyerRows.some(row => row.ID === ID && row.items.length > 0))
+    assert.ok(buyerRows.some(row => row.ID === payment.ID))
+    assert.equal((await shop('other', path)).length, 0)
+    assert.ok((await shop('admin', activityPath(undefined, ID))).some(row => row.ID === ID))
+    await shop('buyer', 'cancelOrder', { ID })
   })
   await t.test('simultaneous approval and cancellation cannot both succeed', async () => {
     const before = await balance(), { ID, payment } = await create()

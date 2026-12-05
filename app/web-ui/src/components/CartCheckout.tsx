@@ -4,7 +4,7 @@ import { shop, submitShopRequest, type CartLine, type CheckoutQuote } from '../a
 import { useAuth } from '../auth/AuthProvider';
 import '../styles/shop.css';
 
-export function CartCheckout({ cart, onOrdered }: { cart: CartLine[]; onOrdered: () => void }) {
+export function CartCheckout({ cart, onOrdered }: { cart: CartLine[]; onOrdered: (items: CartLine[]) => void }) {
   const { user } = useAuth();
   const [quote, setQuote] = useState<{ key: string; value?: CheckoutQuote; error?: string }>();
   const [paymentPlan, setPaymentPlan] = useState<'deposit' | 'full'>('deposit');
@@ -33,7 +33,7 @@ export function CartCheckout({ cart, onOrdered }: { cart: CartLine[]; onOrdered:
     setMessage('');
     try {
       await submitShopRequest(user.id, 'checkout', { items: cart, expectedCents: cents, paymentPlan });
-      onOrdered();
+      onOrdered(cart);
       window.dispatchEvent(new Event('runway:order-placed'));
       setMessage('Order placed. Your payment request is awaiting admin approval. Track it and pay the remaining balance in your wallet.');
     } catch (error) {
@@ -67,6 +67,6 @@ export function CartCheckout({ cart, onOrdered }: { cart: CartLine[]; onOrdered:
       {quote?.key === key && quote.error && <button onClick={() => setAttempt(value => value + 1)}>Retry total</button>}
     </>}
     {message && <p role="status">{message}</p>}
-    <a href="/wallet">Manage balance and view orders →</a>
+    {message && <a href="/wallet">Manage balance and view orders →</a>}
   </section>;
 }

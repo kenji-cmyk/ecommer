@@ -40,6 +40,11 @@ test('production serves the public catalog while enforcing inventory authorizati
     })
     const base = `http://127.0.0.1:${port}`
     const request = (path, options = {}) => fetch(base + path, { ...options, signal: AbortSignal.timeout(5000) })
+    for (const path of ['/checkout', '/orders/12345678-1234-1234-1234-123456789abc', '/admin/orders/12345678-1234-1234-1234-123456789abc', '/wallet/topups/12345678-1234-1234-1234-123456789abc', '/wallet/transactions/12345678-1234-1234-1234-123456789abc']) {
+      const page = await request(path)
+      assert.equal(page.status, 200)
+      assert.match(page.headers.get('content-type'), /text\/html/)
+    }
     const response = await request('/odata/v4/catalog/Looks?$expand=items($expand=product($expand=variants))')
     assert.equal(response.status, 200)
     const looks = (await response.json()).value

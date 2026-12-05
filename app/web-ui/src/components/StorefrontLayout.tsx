@@ -28,6 +28,8 @@ export default function StorefrontLayout({ children, activePage }: { children: R
   const [bagOpen, setBagOpen] = useState(false);
   const [bagError, setBagError] = useState('');
 
+  useEffect(() => setBagOpen(false), [activePage]);
+
   useEffect(() => {
     const controller = new AbortController();
     setError('');

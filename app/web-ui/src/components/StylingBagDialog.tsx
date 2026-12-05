@@ -2,8 +2,6 @@
 import { money } from "../api/catalog";
 import type { StylingBag } from "../hooks/useStylingBag";
 
-import { CartCheckout } from "./CartCheckout";
-import { useAuth } from "../auth/AuthProvider";
 import '../styles/cart.css';
 
 interface Props {
@@ -16,33 +14,12 @@ interface Props {
 }
 
 export function StylingBagDialog({ bag, open, onClose, loading = false, error = '', onRetry }: Props) {
-  const { user } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open) {
       if (!dialog.current?.open) dialog.current?.showModal();
     } else dialog.current?.close();
   }, [open]);
-
-  function download() {
-    const lines = bag.rows.map(
-      (row) =>
-        `${row.product.name} · Size ${row.variant.size} · Quantity ${row.quantity}\n${row.product.url}`,
-    );
-    const text = [
-      "RUNWAY — STYLING SHORTLIST",
-      "Reference prices; no order or payment has been placed.",
-      ...lines,
-    ].join("\n\n");
-    const url = URL.createObjectURL(
-      new Blob([text], { type: "text/plain;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "runway-outfit-shortlist.txt";
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 
   const total = bag.rows.reduce(
     (sum, row) => sum + row.product.price * row.quantity,
@@ -94,19 +71,13 @@ export function StylingBagDialog({ bag, open, onClose, loading = false, error = 
               <img src={row.product.image} alt={row.product.name} />
               <div>
                 <h3>{row.product.name}</h3>
-                <p>
-                  Size {row.variant.size} · <label>Quantity <select value={row.quantity} onChange={e => bag.setQuantity(row.id, Number(e.target.value))}>
-                    {Array.from({ length: 20 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
-                  </select></label> ·{" "}
-                  {money.format(row.product.price * row.quantity)}
-                </p>
-                <a
-                  href={row.product.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View original piece ↗
-                </a>
+                <p>Size {row.variant.size} · {money.format(row.product.price * row.quantity)}</p>
+                <div className="bag-quantity" aria-label={`Quantity for ${row.product.name}, size ${row.variant.size}`}>
+                  <button type="button" aria-label={`Decrease quantity of ${row.product.name}`} disabled={row.quantity <= 1} onClick={() => bag.setQuantity(row.id, row.quantity - 1)}>−</button>
+                  <span aria-live="polite">{row.quantity}</span>
+                  <button type="button" aria-label={`Increase quantity of ${row.product.name}`} disabled={row.quantity >= 20} onClick={() => bag.setQuantity(row.id, row.quantity + 1)}>+</button>
+                </div>
+                <a className="bag-buy-item" href={'/checkout?item=' + encodeURIComponent(row.id)} onClick={onClose}>Buy this item</a>
               </div>
               <button
                 aria-label={"Remove " + row.product.name}
@@ -120,10 +91,7 @@ export function StylingBagDialog({ bag, open, onClose, loading = false, error = 
         <p id="bag-total">
           {bag.count > 0 && "Reference subtotal " + money.format(total)}
         </p>
-        <button id="export-bag" disabled={!bag.count} onClick={download}>
-          Download outfit shortlist
-        </button>
-        {open && user && !loading && !error && <CartCheckout key={user.id} cart={bag.rows.map(r => ({ id: String(r.id), quantity: r.quantity }))} onOrdered={bag.completeOrder} />}
+        {bag.count > 0 && !loading && !error && <a className="bag-checkout" href="/checkout" onClick={onClose}>Proceed to payment</a>}
       </dialog>
       <div
         id="bag-status"
