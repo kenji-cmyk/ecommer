@@ -13,7 +13,7 @@ export function StockDetailDialog({ product, variants, onClose }: Props) {
     else dialog.current?.close();
   }, [product]);
   return (
-    <dialog id="detail" ref={dialog} onClose={onClose}>
+    <dialog id="detail" aria-labelledby="detail-title" ref={dialog} onClose={onClose}>
       <div className="detail-head">
         <h2 id="detail-title">{product?.name}</h2>
         <button id="close" onClick={onClose}>

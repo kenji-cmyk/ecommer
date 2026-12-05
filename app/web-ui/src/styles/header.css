@@ -124,3 +124,10 @@
   .site-header nav { gap: 0; }
   .site-header nav a, .site-header nav button { padding-inline: 7px; }
 }
+.site-header .brand { color: inherit; font-size: 28px; font-weight: 750; letter-spacing: -.07em; text-decoration: none; }
+.store-account { display: flex; align-items: center; gap: 12px; }
+.store-account > a { color: #40564a; text-underline-offset: 4px; font-size: 13px; }
+@media (max-width: 600px) {
+  .site-header nav { justify-content: flex-start; border-top: 1px solid #eee; }
+  .store-account { gap: 8px; }
+}

@@ -14,7 +14,10 @@ export function AccountControls() {
   async function signIn() {
     setBusy(true);
     setError('');
-    try { await requestSignIn(); }
+    try {
+      const account = await requestSignIn();
+      if (account?.role === 'Admin') window.location.assign('/admin/');
+    }
     catch { setError('Unable to sign in. Please try again.'); }
     finally { setBusy(false); }
   }

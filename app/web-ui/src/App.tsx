@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './auth/AuthProvider';
 import LoginPage from './pages/LoginPage';
 import { AccountControls } from './components/AccountControls';
 
+const AdminLayout = lazy(() => import('./components/AdminLayout'));
 const RunwayPage = lazy(() => import("./pages/RunwayPage"));
 const InventoryPage = lazy(() => import("./pages/InventoryPage"));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage'));
@@ -27,7 +28,7 @@ function ProtectedApp() {
       {error && <button className="auth-primary" onClick={retry}>Try again</button>}
     </section></main>
   );
-  if (requiresAuth && !user) return <LoginPage />;
+  if (requiresAuth && !user) return <LoginPage admin={isAdmin} />;
   if (location.pathname === '/login' && user) return (
     <main className="auth-screen"><section className="auth-card">
       <h1>You are signed in</h1>
@@ -46,7 +47,9 @@ function ProtectedApp() {
   );
   return (
     <Suspense fallback={<p role="status">Loading…</p>}>
-      {isAdmin ? (isPayments ? <PaymentsPage /> : <InventoryPage />) : (
+      {isAdmin ? (<AdminLayout activePage={isPayments ? 'payments' : 'inventory'}>
+        {isPayments ? <PaymentsPage /> : <InventoryPage />}
+      </AdminLayout>) : (
         <StorefrontLayout activePage={isWallet ? 'wallet' : 'runway'}>
           {isWallet ? <WalletPage /> : <RunwayPage />}
         </StorefrontLayout>

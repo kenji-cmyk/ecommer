@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchInventory, type ProductStock } from "../api/inventory";
 import { StockDetailDialog } from "../components/StockDetailDialog";
-import { SiteHeader } from '../components/SiteHeader';
 import "../styles/inventory.css";
 
 type Inventory = Awaited<ReturnType<typeof fetchInventory>>;
@@ -71,11 +70,9 @@ export default function InventoryPage() {
 
   return (
     <>
-      <SiteHeader activePage="inventory" />
-      <main>
+      <main className="inventory-page">
         <div className="heading">
           <div>
-            <p className="kicker">CATALOG MANAGEMENT</p>
             <h1>Inventory overview</h1>
           </div>
           <button
@@ -101,7 +98,6 @@ export default function InventoryPage() {
         <section className="catalog">
           <div className="toolbar">
             <div>
-              <p className="kicker">STOCK DETAILS</p>
               <h2>Product catalog</h2>
             </div>
             <div className="filters">
@@ -159,7 +155,7 @@ export default function InventoryPage() {
                     </td>
                   </tr>
                 ))}
-                {!loading && products.length === 0 && (
+                {inventory && !loading && products.length === 0 && (
                   <tr>
                     <td colSpan={5}>No products found.</td>
                   </tr>

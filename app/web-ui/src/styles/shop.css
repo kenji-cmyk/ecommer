@@ -92,3 +92,7 @@
   .order-progress { gap: 8px 12px; }
   .shop-confirm-dialog { padding: 20px; }
 }
+.customer-wallet .shop-panel { border-radius: 14px; }
+.customer-wallet .wallet-balance { background: #203930; color: #fff; border-radius: 10px; }
+.customer-wallet .wallet-balance p { color: #d4e4d8; }
+.customer-wallet .shop-tabs button { border-radius: 24px; }
