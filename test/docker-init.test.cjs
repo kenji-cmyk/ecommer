@@ -99,10 +99,17 @@ test('commerce migration preserves legacy money, orders and stock and can run tw
       const pending = orders.find(row => row.ID === ids.pending)
       assert.equal(pending.depositAmount, 6001)
       assert.equal(pending.paidAmount, 0)
+      for (const order of orders) {
+        assert.equal(order.createdAt, '2026-12-01T00:00:00.000Z')
+        assert.equal(order.createdBy, 'legacy')
+        assert.ok(order.modifiedAt && order.modifiedBy)
+      }
       const payments = connection.prepare("SELECT * FROM cmna_ruway_Purchases WHERE kind = 'payment'").all()
       assert.equal(payments.length, 1); assert.equal(payments[0].amount, 12001); assert.equal(payments[0].orderID, ids.pending)
       const entries = connection.prepare('SELECT * FROM ShopService_Ledger').all()
       assert.equal(entries.length, 1); assert.equal(entries[0].kind, 'opening'); assert.equal(entries[0].amount, 7500)
+      assert.equal(entries[0].createdBy, 'migration')
+      assert.ok(entries[0].modifiedAt && entries[0].modifiedBy)
       assert.equal(connection.prepare('SELECT balance FROM cmna_ruway_Wallets').get().balance, 7500)
       assert.equal(connection.prepare('SELECT stock FROM cmna_ruway_Variants').get().stock, 7)
       assert.equal(connection.prepare('SELECT name FROM cmna_ruway_PurchaseItems').get().name, 'Original item')

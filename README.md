@@ -55,9 +55,21 @@ Run `npm run test:auth` to check sign-in, role permissions, forged sessions and 
 
 ## Data and APIs
 
-The schema and views share the `cmna.ruway` namespace. The `srv/services.cds` file imports the schema as `db` and reporting views as `reporting`. Catalog projections use `@cds.redirection.target: true` and explicit `redirected to` declarations for associations. Reporting views and Inventory projections use `@cds.redirection.target: false` so they are not selected as automatic redirection targets. See [SAP CAP association redirection](https://cap.cloud.sap/docs/cds/cdl#using-cds-redirection-target-annotations) for syntax details.
+All domain entities and shared types live in `db/schema.cds` under the `cmna.ruway` namespace; reporting views live in `db/views.cds`. Every domain entity uses CAP `managed` for `createdAt`, `createdBy`, `modifiedAt` and `modifiedBy`. `Purchases` and `WalletEntries` also use `cuid`; their internal UUIDs and audit fields are filled by CAP. Catalog codes, the wallet owner key and composition keys retain their existing business identities.
 
-CSV filenames in `db/data` use the `cmna.ruway-` prefix. For a local database using the previous `runway` namespace, stop the backend and run `npm run db:migrate:namespace` before restarting it. This command backs up SQLite to the temporary `ecommer-migrations` directory, renames tables, recreates views in one transaction, and verifies data before and after migration. Running it again on an already migrated database makes no changes. Initialize a new database with `npm run db:init`.
+Services use PascalCase names and matching kebab-case CDS/JS files:
+
+| Service | Definition and implementation | API |
+| --- | --- | --- |
+| CatalogService | `srv/catalog-service.cds`, `srv/catalog-service.js` | `/odata/v4/catalog` |
+| InventoryService | `srv/inventory-service.cds`, `srv/inventory-service.js` | `/odata/v4/inventory` |
+| ShopService | `srv/shop-service.cds`, `srv/shop-service.js` | `/odata/v4/shop` |
+
+`annotate` blocks declare service paths, authorization, read-only projections, required inputs, enum/range validation and unique constraints. CAP validates action parameters before the business handlers. Handlers retain transactional checks for stock, balances, ownership, price changes and valid payment transitions. `srv/lib/service-errors.js` normalizes database constraint errors into stable 400/409 responses. Audit metadata is excluded from public catalog projections and request fingerprints are excluded from shop activity responses.
+
+Catalog projections use `@cds.redirection.target: true` and explicit `redirected to` declarations for associations. Reporting views and Inventory projections use `@cds.redirection.target: false` so they are not selected as automatic redirection targets. See [SAP CAP association redirection](https://cap.cloud.sap/docs/cds/cdl#using-cds-redirection-target-annotations) for syntax details.
+
+CSV filenames in `db/data` use the `cmna.ruway-` prefix. For a local database using the previous `runway` namespace, stop the backend and run `npm run db:migrate:namespace`, then `node scripts/docker-init.cjs` before restarting it. The namespace command backs up SQLite to the temporary `ecommer-migrations` directory, renames tables, recreates views in one transaction, and verifies data before and after migration. The startup migration adds the current commerce and managed fields. Running these commands again does not duplicate data. Initialize a new database with `npm run db:init`.
 
 | Entity | Data |
 | --- | --- |
@@ -82,7 +94,7 @@ The user wallet separates orders, top-ups and wallet transactions. Admin views s
 
 The shop API is `/odata/v4/shop`. `checkoutQuote` supplies the total and 50% deposit in integer USD cents. `checkout` accepts `paymentPlan: 'deposit' | 'full'` (omitting it retains full payment compatibility); `requestPayment` accepts `mode: 'deposit' | 'full' | 'balance'`; `requestRefund` accepts an order ID and reason. `cancelOrder` closes unpaid orders. Only administrators can call `processActivity`. `Activity`, `Items` and `Ledger` are read-only and customers can read only their own records. Money movement is internal to the wallet; external bank/card transfers are reconciled manually by administrators.
 
-For an existing local SQLite database, run `node scripts/docker-init.cjs` before restarting the backend. Docker runs this step at startup. It adds the commerce columns and ledger, backfills existing paid/refunded orders and pending payments, and preserves balances, catalog and stock. Before altering an existing commerce schema it saves a SQLite backup, including committed WAL data, in `.commerce-backups` beside the database file. The migration runs in one transaction and can be repeated without duplicating records. Existing wallet balances are represented by an opening ledger entry; historical wallet movements are not reconstructed.
+For an existing local SQLite database, run `node scripts/docker-init.cjs` before restarting the backend. Docker runs this step at startup. It adds the commerce columns, ledger and managed audit fields, backfills existing paid/refunded orders and pending payments, and preserves balances, catalog, keys and stock. Original timestamps remain intact; missing historical audit values use known order actors where available and otherwise the explicit `migration` actor. Before altering an existing schema it saves a SQLite backup, including committed WAL data, in `.commerce-backups` beside the database file. The migration runs in one transaction and can be repeated without duplicating records. Existing wallet balances are represented by an opening ledger entry; historical wallet movements are not reconstructed.
 
 ## Docker deployment with SQLite
 

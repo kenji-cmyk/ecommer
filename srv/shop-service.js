@@ -1,15 +1,17 @@
 const cds = require('@sap/cds')
-const { createHash, randomUUID } = require('node:crypto')
+const { createHash } = require('node:crypto')
+const { registerDatabaseErrors } = require('./lib/service-errors')
 const DEPOSIT_PERCENT = 50
 
 module.exports = class ShopService extends cds.ApplicationService {
   init() {
+    registerDatabaseErrors(this)
     const { Wallets, Purchases, PurchaseItems, WalletEntries, Variants, Looks } = cds.entities('cmna.ruway')
 
     async function priceCart(req) {
       const items = req.data.items
       if (!Array.isArray(items) || !items.length || items.length > 50 ||
-        items.some(i => !i?.id || !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > 20) ||
+        items.some(item => !item) ||
         new Set(items.map(i => i.id)).size !== items.length) req.reject(400, 'Invalid cart quantities.')
       const variants = await SELECT.from(Variants).columns('ID', 'size', 'stock', 'product_ID',
         'product.name as name', 'product.price as price').where({ ID: { in: items.map(i => i.id) } })
@@ -42,17 +44,15 @@ module.exports = class ShopService extends cds.ApplicationService {
       return { total, lines }
     }
 
-    const now = () => new Date().toISOString()
     const closed = row => ['cancelled', 'rejected', 'refunded'].includes(row.status)
     const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
-    const stamp = req => ({ processedBy: req.user.id, processedAt: now() })
+    const stamp = req => ({ processedBy: req.user.id, processedAt: req.timestamp.toISOString() })
 
     async function replay(req, kind, fingerprint) {
-      if (!req.data.ID) req.reject(400, 'Missing request ID.')
       const existing = await SELECT.one.from(Purchases).where({ ID: req.data.ID })
       if (!existing) return false
       if ((existing.requestedBy || existing.owner) !== req.user.id || existing.kind !== kind ||
-          existing.requestHash !== fingerprint) req.reject(409, 'Request ID already used for different details.')
+        existing.requestHash !== fingerprint) req.reject(409, 'Request ID already used for different details.')
       return true
     }
 
@@ -81,8 +81,10 @@ module.exports = class ShopService extends cds.ApplicationService {
         if (!credited) await INSERT.into(Wallets).entries({ owner, balance: signedAmount })
       }
       const wallet = await SELECT.one.from(Wallets).where({ owner })
-      await INSERT.into(WalletEntries).entries({ ID: randomUUID(), owner, activityID: row.ID,
-        kind: row.kind, amount: signedAmount, balanceAfter: wallet.balance, createdAt: now() })
+      await INSERT.into(WalletEntries).entries({
+        owner, activityID: row.ID,
+        kind: row.kind, amount: signedAmount, balanceAfter: wallet.balance
+      })
     }
 
     async function cancel(req, row, status = 'cancelled') {
@@ -96,7 +98,7 @@ module.exports = class ShopService extends cds.ApplicationService {
     }
 
     async function processRequest(req, request, decision) {
-      if (!['approve', 'reject'].includes(decision)) req.reject(400, 'Unknown decision.')
+      if (decision === 'refund') req.reject(400, 'Refund decisions apply to orders. Approve or reject this request instead.')
       const target = decision === 'reject' ? 'rejected' : ({ deposit: 'credited', payment: 'paid', refund: 'refunded' })[request.kind]
       if (!target) req.reject(400, 'This activity cannot be processed.')
       // Lock the parent first for every order operation to serialize payment, cancellation and refund.
@@ -138,35 +140,39 @@ module.exports = class ShopService extends cds.ApplicationService {
     this.on('checkout', async req => {
       const { ID, items, expectedCents } = req.data
       const paymentPlan = req.data.paymentPlan || 'full'
-      if (!['deposit', 'full'].includes(paymentPlan)) req.reject(400, 'Choose a deposit or full payment.')
-      if (!Array.isArray(items) || items.some(i => !i?.id || !Number.isInteger(i.quantity))) req.reject(400, 'Invalid cart quantities.')
+      if (!Array.isArray(items) || items.some(item => !item)) req.reject(400, 'Invalid cart quantities.')
       const requestHash = hash({ items: [...items].map(i => ({ id: i.id, quantity: i.quantity })).sort((a, b) => a.id.localeCompare(b.id)), expectedCents: Number(expectedCents), paymentPlan })
       if (await replay(req, 'order', requestHash)) return ID
       const { total: amount, lines } = await priceCart(req)
-      if (expectedCents == null || Number(expectedCents) !== amount) req.reject(409, 'Cart price changed. Refresh the total.')
+      if (Number(expectedCents) !== amount) req.reject(409, 'Cart price changed. Refresh the total.')
       if (!Number.isSafeInteger(amount) || amount < 1) req.reject(400, 'Order total must be positive.')
       const depositAmount = Math.ceil(amount * DEPOSIT_PERCENT / 100)
       const owner = req.user.id
-      await INSERT.into(Purchases).entries({ ID, owner, kind: 'order', amount, paymentPlan, depositAmount,
-        status: 'pending', requestHash, requestedBy: owner, createdAt: now() })
+      await INSERT.into(Purchases).entries({
+        ID, owner, kind: 'order', amount, paymentPlan, depositAmount,
+        status: 'pending', requestHash, requestedBy: owner
+      })
       for (const line of lines.sort((a, b) => a.variantID.localeCompare(b.variantID))) {
         const changed = await UPDATE(Variants).set({ stock: { '-=': line.quantity } }).where({ ID: line.variantID, stock: { '>=': line.quantity } })
         if (!changed) req.reject(409, 'A selected size has insufficient stock.')
       }
       await INSERT.into(PurchaseItems).entries(lines.map(line => ({ ...line, purchase_ID: ID })))
-      await INSERT.into(Purchases).entries({ ID: randomUUID(), owner, kind: 'payment', orderID: ID,
-        amount: paymentPlan === 'deposit' ? depositAmount : amount, status: 'pending', requestedBy: owner, createdAt: now() })
+      await INSERT.into(Purchases).entries({
+        owner, kind: 'payment', orderID: ID,
+        amount: paymentPlan === 'deposit' ? depositAmount : amount, status: 'pending', requestedBy: owner
+      })
       return ID
     })
 
     this.on('deposit', async req => {
       const { ID } = req.data
       const amount = Number(req.data.cents)
-      if (!Number.isSafeInteger(amount) || amount < 1 || amount > 100000000) req.reject(400, 'Enter a top-up between $0.01 and $1,000,000.')
       const requestHash = hash({ amount })
       if (await replay(req, 'deposit', requestHash)) return ID
-      await INSERT.into(Purchases).entries({ ID, owner: req.user.id, kind: 'deposit', amount, status: 'pending',
-        requestHash, requestedBy: req.user.id, createdAt: now() })
+      await INSERT.into(Purchases).entries({
+        ID, owner: req.user.id, kind: 'deposit', amount, status: 'pending',
+        requestHash, requestedBy: req.user.id
+      })
       return ID
     })
 
@@ -178,25 +184,28 @@ module.exports = class ShopService extends cds.ApplicationService {
       if (closed(order) || order.status === 'paid') req.reject(409, 'This order cannot accept another payment.')
       if (await pendingRequest(orderID)) req.reject(409, 'This order already has a pending payment or refund request.')
       const paid = Number(order.paidAmount)
-      if (!['deposit', 'full', 'balance'].includes(mode) || (mode === 'balance' ? paid === 0 : paid !== 0)) req.reject(400, 'Choose a valid payment stage.')
+      if (mode === 'balance' ? paid === 0 : paid !== 0) req.reject(400, 'Choose a valid payment stage.')
       const amount = mode === 'deposit' ? Number(order.depositAmount) : Number(order.amount) - paid
       if (amount < 1) req.reject(409, 'There is no remaining payment.')
-      await INSERT.into(Purchases).entries({ ID, owner: order.owner, orderID, kind: 'payment', status: 'pending',
-        amount, requestHash, requestedBy: req.user.id, createdAt: now() })
+      await INSERT.into(Purchases).entries({
+        ID, owner: order.owner, orderID, kind: 'payment', status: 'pending',
+        amount, requestHash, requestedBy: req.user.id
+      })
       return ID
     })
 
     this.on('requestRefund', async req => {
       const { ID, orderID } = req.data
       const reason = req.data.reason?.trim()
-      if (!reason || reason.length > 500) req.reject(400, 'Enter a refund reason of up to 500 characters.')
       const requestHash = hash({ orderID, reason })
       if (await replay(req, 'refund', requestHash)) return ID
       const order = await orderFor(req, orderID, true)
       if (closed(order) || Number(order.paidAmount) <= Number(order.refundedAmount)) req.reject(409, 'This order has no refundable payment.')
       if (await pendingRequest(orderID)) req.reject(409, 'Wait for the pending payment or refund request to be processed.')
-      await INSERT.into(Purchases).entries({ ID, owner: order.owner, orderID, kind: 'refund', status: 'pending',
-        amount: Number(order.paidAmount) - Number(order.refundedAmount), reason, requestHash, requestedBy: req.user.id, createdAt: now() })
+      await INSERT.into(Purchases).entries({
+        ID, owner: order.owner, orderID, kind: 'refund', status: 'pending',
+        amount: Number(order.paidAmount) - Number(order.refundedAmount), reason, requestHash, requestedBy: req.user.id
+      })
       return ID
     })
 
@@ -218,8 +227,10 @@ module.exports = class ShopService extends cds.ApplicationService {
         if (order.status === 'refunded') return ID
         if (closed(order) || Number(order.paidAmount) <= Number(order.refundedAmount)) req.reject(409, 'This order has no refundable payment.')
         if (await pendingRequest(ID)) req.reject(409, 'Process the pending request first.')
-        const refund = { ID: randomUUID(), owner: order.owner, kind: 'refund', orderID: ID, status: 'pending',
-          amount: Number(order.paidAmount) - Number(order.refundedAmount), reason: 'Refund initiated by administrator.', requestedBy: req.user.id, createdAt: now() }
+        const refund = {
+          ID: cds.utils.uuid(), owner: order.owner, kind: 'refund', orderID: ID, status: 'pending',
+          amount: Number(order.paidAmount) - Number(order.refundedAmount), reason: 'Refund initiated by administrator.', requestedBy: req.user.id
+        }
         await INSERT.into(Purchases).entries(refund)
         await processRequest(req, refund, 'approve')
       } else req.reject(400, 'Unknown decision.')

@@ -13,6 +13,20 @@ test('schema and reporting views use cmna.ruway', async () => {
   assert.ok(!Object.keys(model.definitions).some(name => name.startsWith('runway.')))
 })
 
+test('domain entities reuse managed and transaction entities reuse cuid', async () => {
+  const { definitions } = await loaded
+  for (const name of ['Looks', 'Products', 'LookItems', 'Variants', 'Wallets', 'Purchases', 'PurchaseItems', 'WalletEntries']) {
+    const entity = definitions[`cmna.ruway.${name}`]
+    for (const field of ['createdAt', 'createdBy', 'modifiedAt', 'modifiedBy']) assert.ok(entity.elements[field], `${name}.${field}`)
+    assert.deepEqual(entity.elements.createdBy['@cds.on.insert'], { '=': '$user' })
+    assert.deepEqual(entity.elements.modifiedAt['@cds.on.update'], { '=': '$now' })
+  }
+  for (const name of ['Purchases', 'WalletEntries']) {
+    assert.equal(definitions[`cmna.ruway.${name}`].elements.ID.type, 'cds.UUID')
+    assert.ok(definitions[`cmna.ruway.${name}`].includes.includes('cuid'))
+  }
+})
+
 test('catalog navigation targets catalog projections and keeps stock private', async () => {
   const { definitions } = await loaded
   assert.equal(definitions.CatalogService['@requires'], 'any')

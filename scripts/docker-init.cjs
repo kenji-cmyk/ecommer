@@ -16,7 +16,7 @@ async function initialize() {
     const existing = await stat(filename)
     if (!existing.isFile() || !existing.size) throw new Error('The existing SQLite path is not a non-empty database file.')
     const Database = require('better-sqlite3')
-    const model = await cds.load('srv/commerce.cds')
+    const model = await cds.load(['db', 'srv'])
     const statements = cds.compile.to.sql(model, { dialect: 'sqlite' })
     const connection = new Database(filename)
     try {
@@ -27,7 +27,15 @@ async function initialize() {
         paidAmount: 'INTEGER NOT NULL DEFAULT 0', refundedAmount: 'INTEGER NOT NULL DEFAULT 0',
         reason: 'TEXT', requestHash: 'TEXT', requestedBy: 'TEXT', processedAt: 'TEXT',
       }
-      if (purchaseTable && Object.keys(additions).some(name => !columns.has(name))) {
+      const managedColumns = { createdAt: 'TEXT', createdBy: 'TEXT', modifiedAt: 'TEXT', modifiedBy: 'TEXT' }
+      const managedTables = ['Looks', 'Products', 'LookItems', 'Variants', 'Wallets', 'Purchases', 'PurchaseItems', 'WalletEntries']
+      const changes = managedTables.map(name => {
+        const table = 'cmna_ruway_' + name
+        const existingColumns = new Set(connection.prepare(`PRAGMA table_info("${table}")`).all().map(column => column.name))
+        const wanted = name === 'Purchases' ? { ...additions, ...managedColumns } : managedColumns
+        return { table, existingColumns, wanted }
+      })
+      if (changes.some(({ existingColumns, wanted }) => existingColumns.size && Object.keys(wanted).some(name => !existingColumns.has(name)))) {
         const backupDirectory = join(dirname(filename), '.commerce-backups')
         await mkdir(backupDirectory, { recursive: true })
         const backup = join(backupDirectory, `before-payment-flow-${randomUUID()}.sqlite`)
@@ -38,8 +46,10 @@ async function initialize() {
         for (const statement of statements.filter(sql => !/^CREATE VIEW /i.test(sql))) {
           connection.exec(statement.replace(/^CREATE (TABLE|UNIQUE INDEX|INDEX) /i, 'CREATE $1 IF NOT EXISTS '))
         }
-        if (purchaseTable) for (const [name, definition] of Object.entries(additions)) {
-          if (!columns.has(name)) connection.exec(`ALTER TABLE cmna_ruway_Purchases ADD COLUMN "${name}" ${definition}`)
+        for (const { table, existingColumns, wanted } of changes) {
+          if (existingColumns.size) for (const [name, definition] of Object.entries(wanted)) {
+            if (!existingColumns.has(name)) connection.exec(`ALTER TABLE "${table}" ADD COLUMN "${name}" ${definition}`)
+          }
         }
         if (purchaseTable && !columns.has('paidAmount')) connection.exec(`
           UPDATE cmna_ruway_Purchases SET
@@ -67,6 +77,16 @@ async function initialize() {
         const insertOpening = connection.prepare(`INSERT INTO cmna_ruway_WalletEntries
           (ID, owner, kind, amount, balanceAfter, createdAt) VALUES (?, ?, 'opening', ?, ?, ?)`)
         for (const wallet of wallets) insertOpening.run(randomUUID(), wallet.owner, wallet.balance, wallet.balance, new Date().toISOString())
+        const migratedAt = new Date().toISOString()
+        for (const { table } of changes) {
+          const creator = table === 'cmna_ruway_Purchases' ? "COALESCE(requestedBy, owner, 'migration')" : "'migration'"
+          const modifier = table === 'cmna_ruway_Purchases' ? `COALESCE(processedBy, createdBy, ${creator})` : "COALESCE(createdBy, 'migration')"
+          const processedAt = table === 'cmna_ruway_Purchases' ? 'processedAt, ' : ''
+          connection.prepare(`UPDATE "${table}" SET
+            createdAt = COALESCE(createdAt, ?), createdBy = COALESCE(createdBy, ${creator}),
+            modifiedAt = COALESCE(modifiedAt, ${processedAt}createdAt, ?), modifiedBy = COALESCE(modifiedBy, ${modifier})
+            WHERE createdAt IS NULL OR createdBy IS NULL OR modifiedAt IS NULL OR modifiedBy IS NULL`).run(migratedAt, migratedAt)
+        }
         for (const statement of statements.filter(sql => /^CREATE VIEW /i.test(sql))) {
           const name = statement.match(/^CREATE VIEW (\w+)/i)[1]
           connection.exec(`DROP VIEW IF EXISTS "${name}"`)

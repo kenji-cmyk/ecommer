@@ -3,6 +3,34 @@ const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
 const Database = require('better-sqlite3')
 const fixture = require('./helpers/shop-fixture.cjs')
+const { normalizeDatabaseError } = require('../srv/lib/service-errors')
+
+test('database constraint errors have stable API codes without SQL details', () => {
+  const db = new Database(':memory:')
+  try {
+    db.pragma('foreign_keys = ON')
+    db.exec(`CREATE TABLE parents (ID TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, count INTEGER CHECK (count >= 0));
+      CREATE TABLE children (parent TEXT REFERENCES parents(ID));
+      INSERT INTO parents VALUES ('one', 'Original', 1)`)
+    for (const [sql, status, code] of [
+      ["INSERT INTO parents VALUES ('one', 'Another', 1)", 409, 'RESOURCE_CONFLICT'],
+      ["INSERT INTO parents VALUES ('two', 'Original', 1)", 409, 'RESOURCE_CONFLICT'],
+      ["INSERT INTO parents VALUES ('two', NULL, 1)", 400, 'INVALID_RECORD'],
+      ["INSERT INTO parents VALUES ('two', 'Another', -1)", 400, 'INVALID_RECORD'],
+      ["INSERT INTO children VALUES ('missing')", 409, 'REFERENCE_CONFLICT'],
+    ]) {
+      assert.throws(() => db.exec(sql), error => {
+        normalizeDatabaseError(error)
+        assert.equal(error.status, status); assert.equal(error.code, code)
+        assert.doesNotMatch(error.message, /parents|children|INSERT|SQLITE/)
+        return true
+      })
+    }
+    const businessError = Object.assign(new Error('Insufficient wallet balance.'), { status: 409, code: '409' })
+    normalizeDatabaseError(businessError)
+    assert.equal(businessError.message, 'Insufficient wallet balance.')
+  } finally { db.close() }
+})
 
 test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 }, async t => {
   const { shop, items, stock, filename, base, cookies } = await fixture(t)
@@ -26,14 +54,49 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
   await t.test('top-up approvals and replay protection', async () => {
     const ID = randomUUID()
     await shop('buyer', 'deposit', { ID, cents: total * 10 })
+    const original = (await activity()).find(row => row.ID === ID)
+    assert.equal(original.createdBy, 'buyer')
+    assert.equal(original.modifiedBy, 'buyer')
+    assert.ok(original.createdAt && original.modifiedAt)
+    assert.equal(Object.hasOwn(original, 'requestHash'), false)
     assert.equal(await balance(), 0)
     await shop('buyer', 'deposit', { ID, cents: total * 10 })
     await shop('buyer', 'deposit', { ID, cents: total * 10 + 1 }, 409)
     await shop('other', 'deposit', { ID, cents: total * 10 }, 409)
     await decide(ID); await decide(ID)
+    const processed = (await activity()).find(row => row.ID === ID)
+    assert.equal(processed.createdAt, original.createdAt)
+    assert.equal(processed.createdBy, 'buyer')
+    assert.equal(processed.modifiedBy, 'admin')
+    const entry = (await ledger())[0]
+    assert.match(entry.ID, /^[a-f0-9-]{36}$/i)
+    assert.equal(entry.createdBy, 'admin')
+    assert.ok(entry.createdAt && entry.modifiedAt)
     assert.equal(await balance(), total * 10)
     assert.equal((await ledger()).length, 1)
     await decide(ID, 'reject', 409)
+  })
+  await t.test('CDS annotations validate required fields, amounts, quantities and enum values', async () => {
+    const invalid = [
+      ['deposit', { cents: 100 }], ['deposit', { ID: randomUUID() }],
+      ['deposit', { ID: randomUUID(), cents: 0 }], ['deposit', { ID: randomUUID(), cents: 100000001 }],
+      ['checkout', { ID: randomUUID(), items, expectedCents: total, paymentPlan: 'invalid' }],
+      ['checkoutQuote', { items: [{ id: items[0].id, quantity: 21 }] }],
+      ['checkoutQuote', { items: [{ id: items[0].id, quantity: 0 }] }],
+      ['checkoutQuote', { items: [{ id: items[0].id }] }],
+      ['checkoutQuote', { items: [{ quantity: 1 }] }],
+      ['requestPayment', { ID: randomUUID(), orderID: randomUUID(), mode: 'invalid' }],
+      ['requestRefund', { ID: randomUUID(), orderID: randomUUID(), reason: ' ' }],
+    ]
+    const before = await activity(), funds = await balance()
+    for (const [path, body] of invalid) {
+      const result = await shop('buyer', path, body, 400)
+      assert.ok(result.error.target || result.error.details?.some(error => error.target), JSON.stringify(result))
+    }
+    const invalidDecision = await shop('admin', 'processActivity', { ID: randomUUID(), decision: 'invalid' }, 400)
+    assert.equal(invalidDecision.error.target, 'decision')
+    assert.equal((await activity()).length, before.length)
+    assert.equal(await balance(), funds)
   })
   await t.test('50% deposit then remainder, followed by a full refund', async () => {
     const before = await balance(), { ID, payload, payment } = await create()
