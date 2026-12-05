@@ -1,11 +1,11 @@
-export interface BagItem { id: number; quantity: number }
+export interface BagItem { id: string; quantity: number }
 export interface RunwayActions {
   add(items: BagItem[]): Promise<void>;
   authorize(): Promise<boolean>;
   accountId: string | null;
 }
 export type RunwayElement = HTMLElement & { configureActions(actions: RunwayActions): void };
-interface Variant { id: number; a: boolean; o: string[] }
+interface Variant { id: string; a: boolean; o: string[] }
 type Card = HTMLElement & { _pk?: Picker };
 type Picker = HTMLElement & { _card?: Card; _variants?: Variant[] };
 interface BodyState {
@@ -1204,7 +1204,7 @@ export function registerRunway() {
       card.classList.add('is-loading');
       this.msg(panel, '');
       try {
-        await this.cartAdd([{ id: Number(id), quantity: 1 }]);
+        await this.cartAdd([{ id, quantity: 1 }]);
         this.markAdded(card);
         this.buzz();
         this.checkComplete(panel);
@@ -1234,7 +1234,7 @@ export function registerRunway() {
       cards.forEach((c) => {
         // never guess a size: multi-option pieces need the shopper's own choice
         const id = c.dataset.variantId || (c.dataset.touched ? c.dataset.selected : '');
-        if (id) { items.push({ id: Number(id), quantity: 1 }); ready.push(c); } else pending.push(c);
+        if (id) { items.push({ id, quantity: 1 }); ready.push(c); } else pending.push(c);
       });
       this.msg(panel, '');
       if (items.length) {

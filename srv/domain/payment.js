@@ -1,4 +1,5 @@
-const { SELECT, UPDATE } = require('@sap/cds').ql
+const cds = require('@sap/cds')
+const { SELECT, INSERT, UPDATE } = cds.ql
 const { ACTIVITY_KIND, DECISION, ORDER_STATUS, REQUEST_STATUS } = require('../constants/shop')
 const { isClosed } = require('./order')
 const { processingStamp } = require('../utils/processing-stamp')
@@ -47,8 +48,8 @@ function createPayments({ Purchases, WalletEntries, orders, wallet, inventory })
   }
 
   async function processRequest(req, request, decision) {
-    if (decision === DECISION.REFUND) {
-      req.reject(400, 'Refund decisions apply to orders. Approve or reject this request instead.')
+    if (![DECISION.APPROVE, DECISION.REJECT].includes(decision)) {
+      req.reject(400, 'Approve or reject this request.')
     }
 
     const targetStatus = decision === DECISION.REJECT ? REQUEST_STATUS.REJECTED : APPROVED_STATUS[request.kind]
@@ -84,7 +85,12 @@ function createPayments({ Purchases, WalletEntries, orders, wallet, inventory })
     if (decision === DECISION.REJECT) {
       const reserved = current.kind === ACTIVITY_KIND.PAYMENT &&
         await SELECT.one.from(WalletEntries).where({ activityID: current.ID, kind: ACTIVITY_KIND.PAYMENT })
-      if (reserved) await wallet.applyMovement(req, { ...current, kind: ACTIVITY_KIND.REFUND }, amount)
+      if (reserved) {
+        const refund = { ID: cds.utils.uuid(), owner: current.owner, kind: ACTIVITY_KIND.REFUND,
+          orderID: current.orderID, amount, status: REQUEST_STATUS.REFUNDED, requestedBy: req.user.id }
+        await INSERT.into(Purchases).entries(refund)
+        await wallet.applyMovement(req, refund, amount)
+      }
       return request.ID
     }
 

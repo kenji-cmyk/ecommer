@@ -62,6 +62,7 @@ entity Purchases : cuid, managed {
     pending;
     partially_paid;
     paid;
+    completed;
     credited;
     rejected;
     refunded;

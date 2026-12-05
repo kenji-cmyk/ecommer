@@ -44,5 +44,6 @@ service ShopService {
     approve;
     reject;
     refund;
+    complete;
   })                                                                                                              returns UUID;
 }

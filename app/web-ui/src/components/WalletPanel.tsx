@@ -6,7 +6,7 @@ import { OrderCard, RequestCard, amountLabel, kindLabel, type ShopAction } from 
 import '../styles/shop.css';
 
 type Tab = 'orders' | 'topups' | 'ledger' | 'pending' | 'history';
-interface Confirmation { action: 'refund' | 'cancel' | 'approve' | 'reject'; row: Activity }
+interface Confirmation { action: 'refund' | 'cancel' | 'approve' | 'reject' | 'complete'; row: Activity }
 
 export function WalletPanel({ admin = false }: { admin?: boolean }) {
   const { user } = useAuth();
@@ -77,7 +77,7 @@ export function WalletPanel({ admin = false }: { admin?: boolean }) {
         await shop('cancelOrder', { ID: row.ID }); setMessage('Order cancelled. Reserved stock has been released.');
       } else {
         await shop('processActivity', { ID: row.ID, decision: action });
-        setMessage(action === 'reject' ? 'Request rejected.' : 'Request approved. Wallet and order balances have been updated.');
+        setMessage(action === 'reject' ? 'Request rejected.' : action === 'complete' ? 'Order completed.' : 'Request approved. Wallet and order balances have been updated.');
       }
     });
     if (success) setConfirmation(null);
@@ -93,7 +93,7 @@ export function WalletPanel({ admin = false }: { admin?: boolean }) {
     : [{ id: 'orders', label: 'Orders' }, { id: 'topups', label: 'Wallet top-ups' }, { id: 'ledger', label: 'Transactions' }];
   const selected = confirmation?.row;
   const confirmTitle = !confirmation ? '' : confirmation.action === 'refund' ? 'Request a refund' : confirmation.action === 'cancel' ? 'Cancel order'
-    : confirmation.action === 'reject' ? `Reject ${selected?.kind === 'order' ? 'order' : 'request'}` : `Approve ${selected ? kindLabel(selected.kind).toLowerCase() : 'request'}`;
+    : confirmation.action === 'complete' ? 'Complete order' : confirmation.action === 'reject' ? `Reject ${selected?.kind === 'order' ? 'order' : 'request'}` : `Approve ${selected ? kindLabel(selected.kind).toLowerCase() : 'request'}`;
 
   return <section className="shop-panel">
     {!admin && <>
@@ -139,7 +139,8 @@ export function WalletPanel({ admin = false }: { admin?: boolean }) {
         {confirmation.action === 'refund' ? <>
           <p>{amountLabel(Number(selected.paidAmount) - Number(selected.refundedAmount))} will return to the wallet after approval. The order will close and reserved stock will return to inventory.</p>
           <label>Refund reason<textarea required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
-        </> : confirmation.action === 'cancel' || (confirmation.action === 'reject' && selected.kind === 'order')
+        </> : confirmation.action === 'complete' ? <p>Confirm that the order has been fulfilled. Completed orders cannot be refunded.</p>
+          : confirmation.action === 'cancel' || (confirmation.action === 'reject' && selected.kind === 'order')
           ? <p>The order will close, reserved stock will return to inventory, and any amount charged at checkout will return to the wallet.</p>
           : confirmation.action === 'reject' ? <p>This request will be rejected. Any amount charged at checkout will return to the wallet.</p>
           : <p>{selected.kind === 'payment' ? 'The payment will be approved.' : `${amountLabel(selected.amount)} will be credited to ${selected.owner}'s wallet.`}

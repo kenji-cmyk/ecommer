@@ -2,10 +2,10 @@ import { money } from '../api/catalog';
 import type { Activity } from '../api/shop';
 
 export const amountLabel = (cents: number) => money.format(Number(cents) / 100);
-export const statusLabel = (status: string) => ({ pending: 'Awaiting approval', partially_paid: 'Deposit paid', paid: 'Paid',
+export const statusLabel = (status: string) => ({ pending: 'Awaiting approval', partially_paid: 'Deposit paid', paid: 'Paid', completed: 'Completed',
   credited: 'Credited', rejected: 'Rejected', refunded: 'Refunded', cancelled: 'Cancelled' })[status] || status;
 export const kindLabel = (kind: Activity['kind']) => ({ order: 'Order', deposit: 'Wallet top-up', payment: 'Order payment', refund: 'Refund' })[kind];
-export type ShopAction = 'payDeposit' | 'payFull' | 'payBalance' | 'refund' | 'cancel' | 'approve' | 'reject';
+export type ShopAction = 'payDeposit' | 'payFull' | 'payBalance' | 'refund' | 'cancel' | 'approve' | 'reject' | 'complete';
 type OnAction = (action: ShopAction, row: Activity) => void;
 
 export function RequestCard({ row, admin, busy, onAction }: { row: Activity; admin: boolean; busy: boolean; onAction: OnAction }) {
@@ -27,7 +27,7 @@ export function RequestCard({ row, admin, busy, onAction }: { row: Activity; adm
 export function OrderCard({ row, requests, admin, busy, onAction }: { row: Activity; requests: Activity[]; admin: boolean; busy: boolean; onAction: OnAction }) {
   const paid = Number(row.paidAmount), refunded = Number(row.refundedAmount), total = Number(row.amount);
   const pending = requests.find(request => request.status === 'pending');
-  const closed = ['cancelled', 'rejected', 'refunded'].includes(row.status);
+  const closed = ['cancelled', 'rejected', 'refunded', 'completed'].includes(row.status);
   const steps = row.paymentPlan === 'deposit' ? ['Order placed', '50% deposit approved', 'Fully paid'] : ['Order placed', 'Fully paid'];
   return <article className="order-card">
     <div className="activity-title"><h4>Order #{row.ID.slice(0, 8)}</h4><span className={`status-badge status-${row.status}`}>{statusLabel(row.status)}</span></div>
@@ -52,6 +52,7 @@ export function OrderCard({ row, requests, admin, busy, onAction }: { row: Activ
       </>}
       {!admin && !pending && paid > 0 && paid < total && <button className="shop-primary" disabled={busy} onClick={() => onAction('payBalance', row)}>Pay remaining {amountLabel(total - paid)}</button>}
       {!pending && paid > refunded && <button disabled={busy} onClick={() => onAction('refund', row)}>Request refund {amountLabel(paid - refunded)}</button>}
+      {admin && !pending && row.status === 'paid' && <button className="shop-primary" disabled={busy} onClick={() => onAction('complete', row)}>Complete order</button>}
       {paid === 0 && <button disabled={busy} onClick={() => onAction(admin ? 'reject' : 'cancel', row)}>{admin ? 'Reject order' : 'Cancel order'}</button>}
     </div>}
     {requests.length > 0 && <details className="order-requests"><summary>Payment & refund history ({requests.length})</summary>

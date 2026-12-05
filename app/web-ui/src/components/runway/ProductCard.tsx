@@ -172,7 +172,7 @@ export function ProductCard({
         <script type="application/json" data-rw-variants="">
           {JSON.stringify(
             product.variants.map((v) => ({
-              id: Number(v.ID),
+              id: v.ID,
               a: v.available,
               o: [v.size],
             })),

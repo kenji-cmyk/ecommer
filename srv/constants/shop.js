@@ -9,6 +9,7 @@ const ORDER_STATUS = Object.freeze({
   PENDING: 'pending',
   PARTIALLY_PAID: 'partially_paid',
   PAID: 'paid',
+  COMPLETED: 'completed',
   REJECTED: 'rejected',
   REFUNDED: 'refunded',
   CANCELLED: 'cancelled',
@@ -25,7 +26,7 @@ const REQUEST_STATUS = Object.freeze({
 
 const PAYMENT_PLAN = Object.freeze({ DEPOSIT: 'deposit', FULL: 'full' })
 const PAYMENT_MODE = Object.freeze({ DEPOSIT: 'deposit', FULL: 'full', BALANCE: 'balance' })
-const DECISION = Object.freeze({ APPROVE: 'approve', REJECT: 'reject', REFUND: 'refund' })
+const DECISION = Object.freeze({ APPROVE: 'approve', REJECT: 'reject', REFUND: 'refund', COMPLETE: 'complete' })
 const PRICING = Object.freeze({ CENTS_PER_UNIT: 100, PERCENT_BASE: 100, DEPOSIT_PERCENT: 50 })
 const MAX_CART_LINES = 50
 

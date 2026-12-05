@@ -53,7 +53,7 @@
 .shop-tabs button[aria-selected="true"] { background: #191919; color: #fff; border-color: #191919; }
 .status-badge { display: inline-block; padding: 4px 10px; border-radius: 20px; background: #f0f0eb; font-size: 12px; white-space: nowrap; }
 .status-pending, .status-partially_paid { color: #7b4a09; background: #fff2d8; }
-.status-paid, .status-credited { color: #285735; background: #e6f2e6; }
+.status-paid, .status-credited, .status-completed { color: #285735; background: #e6f2e6; }
 .status-refunded { color: #345272; background: #e9f0fa; }
 .status-rejected, .status-cancelled { color: #75413b; background: #f7e9e7; }
 .order-items { padding-left: 20px; font-size: 14px; }

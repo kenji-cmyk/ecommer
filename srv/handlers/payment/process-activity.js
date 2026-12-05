@@ -1,7 +1,8 @@
 const cds = require('@sap/cds')
-const { SELECT, INSERT } = cds.ql
+const { SELECT, INSERT, UPDATE } = cds.ql
 const { ACTIVITY_KIND, DECISION, ORDER_STATUS, REQUEST_STATUS } = require('../../constants/shop')
 const { isClosed } = require('../../domain/order')
+const { processingStamp } = require('../../utils/processing-stamp')
 
 function createActivityHandler({ Purchases, orders, payments }) {
   async function approveOrder(req, order) {
@@ -53,6 +54,17 @@ function createActivityHandler({ Purchases, orders, payments }) {
     }
     if (decision === DECISION.APPROVE) {
       await approveOrder(req, order)
+    } else if (decision === DECISION.COMPLETE) {
+      if (order.status === ORDER_STATUS.COMPLETED) return ID
+      if (order.status !== ORDER_STATUS.PAID || Number(order.paidAmount) !== Number(order.amount)) {
+        req.reject(409, 'Only fully paid orders can be completed.')
+      }
+      if (await orders.findPendingRequest(order.ID)) {
+        req.reject(409, 'Process the pending request first.')
+      }
+      const updated = await UPDATE(Purchases).set({ status: ORDER_STATUS.COMPLETED, ...processingStamp(req) })
+        .where({ ID: order.ID, status: ORDER_STATUS.PAID, paidAmount: order.paidAmount })
+      if (!updated) req.reject(409, 'Order changed. Refresh and try again.')
     } else if (decision === DECISION.REFUND) {
       await refundOrder(req, order)
     } else {

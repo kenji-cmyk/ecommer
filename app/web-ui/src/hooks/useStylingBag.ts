@@ -11,12 +11,13 @@ function readSavedEntries(storageKey: string | null): BagItem[] {
       .filter(
         (item) =>
           item &&
-          Number.isSafeInteger(item.id) &&
+          (typeof item.id === 'string' || Number.isSafeInteger(item.id)) &&
           Number.isInteger(item.quantity) &&
           item.quantity > 0 &&
           item.quantity <= 20,
       )
-      .slice(0, 50);
+      .slice(0, 50)
+      .map(item => ({ ...item, id: String(item.id) }));
   } catch {
     return [];
   }
@@ -38,14 +39,29 @@ export function useStylingBag(products: Product[], userId?: string) {
           product.variants
 
             .map(
-              (variant) => [Number(variant.ID), { product, variant }] as const,
+              (variant) => [variant.ID, { product, variant }] as const,
             ),
         ),
       ),
     [products],
   );
+  useEffect(() => {
+    if (!catalog.size) return;
+    setSaved(previous => {
+      if (previous.storageKey !== storageKey) return previous;
+      let changed = false;
+      const entries = previous.entries.map(entry => {
+        if (catalog.has(entry.id)) return entry;
+        const matches = [...catalog.keys()].filter(id => /^\d+\.0$/.test(id) && id.slice(0, -2) === entry.id);
+        if (matches.length !== 1) return entry;
+        changed = true;
+        return { ...entry, id: matches[0] };
+      });
+      return changed ? { ...previous, entries } : previous;
+    });
+  }, [catalog, storageKey]);
   const entries = useMemo(
-    () => savedEntries.filter((entry) => catalog.has(entry.id)),
+    () => savedEntries.filter(entry => catalog.has(entry.id)),
     [savedEntries, catalog],
   );
 
@@ -103,10 +119,10 @@ export function useStylingBag(products: Product[], userId?: string) {
         })).filter(entry => entry.quantity > 0),
       });
     },
-    setQuantity: (id: number, quantity: number) => setSaved(previous => ({
+    setQuantity: (id: string, quantity: number) => setSaved(previous => ({
       ...previous, entries: previous.entries.map(entry => entry.id === id ? { ...entry, quantity } : entry),
     })),
-    remove: (id: number) =>
+    remove: (id: string) =>
       setSaved(previous => ({ ...previous, entries: previous.entries.filter(entry => entry.id !== id) })),
   };
 }

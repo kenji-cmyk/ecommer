@@ -1,8 +1,9 @@
-const { SELECT, UPDATE } = require('@sap/cds').ql
+const cds = require('@sap/cds')
+const { SELECT, INSERT, UPDATE } = cds.ql
 const { ACTIVITY_KIND, ORDER_STATUS, REQUEST_STATUS } = require('../constants/shop')
 const { processingStamp } = require('../utils/processing-stamp')
 
-const CLOSED_STATUSES = Object.freeze([ORDER_STATUS.CANCELLED, ORDER_STATUS.REJECTED, ORDER_STATUS.REFUNDED])
+const CLOSED_STATUSES = Object.freeze([ORDER_STATUS.CANCELLED, ORDER_STATUS.REJECTED, ORDER_STATUS.REFUNDED, ORDER_STATUS.COMPLETED])
 
 function isClosed(order) {
   return CLOSED_STATUSES.includes(order.status)
@@ -49,7 +50,14 @@ function createOrders({ Purchases, inventory, wallet }) {
     if (pending?.kind === ACTIVITY_KIND.PAYMENT) {
       const { WalletEntries } = require('@sap/cds').entities('cmna.ruway')
       const reserved = await SELECT.one.from(WalletEntries).where({ activityID: pending.ID, kind: ACTIVITY_KIND.PAYMENT })
-      if (reserved) await wallet.applyMovement(req, { ...pending, kind: ACTIVITY_KIND.REFUND }, Number(pending.amount))
+      if (reserved) {
+        const refund = {
+          ID: cds.utils.uuid(), owner: pending.owner, kind: ACTIVITY_KIND.REFUND,
+          orderID: order.ID, amount: pending.amount, status: REQUEST_STATUS.REFUNDED, requestedBy: req.user.id
+        }
+        await INSERT.into(Purchases).entries(refund)
+        await wallet.applyMovement(req, refund, Number(pending.amount))
+      }
     }
 
     await UPDATE(Purchases)

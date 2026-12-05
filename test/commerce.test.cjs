@@ -102,8 +102,9 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
     const before = await balance(), { ID, payload, payment } = await create()
     assert.equal(Number(payment.amount), half)
     assert.equal(await stock(), initialStock - 1)
-    assert.equal(await balance(), before)
+    assert.equal(await balance(), before - half)
     await shop('buyer', 'checkout', payload)
+    assert.equal(await balance(), before - half)
     await shop('buyer', 'checkout', { ...payload, paymentPlan: 'full' }, 409)
     await shop('buyer', 'checkout', { ...payload, items: [{ ...items[0], quantity: 2 }] }, 409)
     assert.equal((await requests(ID)).length, 1)
@@ -154,6 +155,7 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
   })
   await t.test('unpaid cancellation releases stock once and invalidates pending payments', async () => {
     const before = await balance(), { ID, payment } = await create()
+    assert.equal(await balance(), before - half)
     await shop('other', 'cancelOrder', { ID }, 404)
     await shop('buyer', 'cancelOrder', { ID }); await shop('buyer', 'cancelOrder', { ID })
     assert.equal((await orderBy(ID)).status, 'cancelled')
@@ -162,8 +164,11 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
   })
   await t.test('full payment, rejected payment retry and concurrent approval do not double charge', async () => {
     const before = await balance(), { ID, payment } = await create('full')
-    await decide(payment.ID, 'reject')
+    assert.equal(await balance(), before - total)
+    await decide(payment.ID, 'reject'); await decide(payment.ID, 'reject')
     assert.equal(await balance(), before)
+    const reversal = (await requests(ID)).find(row => row.kind === 'refund')
+    assert.equal(Number((await ledger()).find(entry => entry.activityID === reversal.ID).amount), total)
     const request = { ID: randomUUID(), orderID: ID, mode: 'full' }
     await shop('buyer', 'requestPayment', request)
     await Promise.all([decide(request.ID), decide(request.ID)])
@@ -174,14 +179,17 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
   })
   await t.test('insufficient funds roll back all accounting and allow a later retry', async () => {
     const otherID = randomUUID()
-    await shop('other', 'checkout', { ID: otherID, items, expectedCents: total, paymentPlan: 'deposit' })
-    const payment = (await shop('admin', 'Activity')).find(row => row.orderID === otherID)
-    await decide(payment.ID, 'approve', 409)
-    assert.equal(Number(await shop('other', 'balance()')), 0)
-    assert.equal((await shop('admin', 'Activity')).find(row => row.ID === payment.ID).status, 'pending')
+    const payload = { ID: otherID, items, expectedCents: total, paymentPlan: 'deposit' }
+    await shop('other', 'checkout', payload, 409)
+    assert.equal(await stock(), initialStock)
+    assert.equal((await shop('admin', 'Activity')).filter(row => row.ID === otherID || row.orderID === otherID).length, 0)
     assert.equal((await shop('other', 'Ledger')).length, 0)
     const topup = randomUUID()
-    await shop('other', 'deposit', { ID: topup, cents: half }); await decide(topup); await decide(payment.ID)
+    await shop('other', 'deposit', { ID: topup, cents: half }); await decide(topup)
+    await shop('other', 'checkout', payload)
+    const payment = (await shop('admin', 'Activity')).find(row => row.orderID === otherID)
+    assert.equal(Number(await shop('other', 'balance()')), 0)
+    await decide(payment.ID)
     assert.equal(Number(await shop('other', 'balance()')), 0)
     const refund = randomUUID()
     await shop('other', 'requestRefund', { ID: refund, orderID: otherID, reason: 'Cancel after deposit' }); await decide(refund)
@@ -197,7 +205,9 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
     assert.ok((await shop('other', 'Activity')).every(row => row.owner === 'other'))
     assert.ok((await shop('other', 'Items')).every(row => row.purchase_ID !== ID))
     assert.ok((await shop('other', 'Ledger')).every(row => row.owner === 'other'))
+    const beforeReject = await balance()
     await decide(ID, 'reject'); await decide(ID, 'reject')
+    assert.equal(await balance(), beforeReject + half)
     await decide(payment.ID, 'approve', 409); assert.equal(await stock(), initialStock)
   })
   await t.test('cent rounding and price changes are checked by the server', async () => {
@@ -211,6 +221,26 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
       await shop('buyer', 'checkout', { ID: randomUUID(), items: [items[0]], expectedCents: 9998, paymentPlan: 'deposit' }, 409)
       assert.equal(await stock(), initialStock)
     } finally { db.prepare('UPDATE cmna_ruway_Products SET price = ? WHERE ID = ?').run(original, variant.product_ID); db.close() }
+  })
+  await t.test('variant identifiers retain their exact string value through checkout', async () => {
+    const db = new Database(filename)
+    const source = db.prepare('SELECT * FROM cmna_ruway_Variants WHERE ID = ?').get(items[0].id)
+    const id = '90000000000001.0'
+    try {
+      db.prepare('INSERT INTO cmna_ruway_Variants (ID, product_ID, position, size, stock) VALUES (?, ?, ?, ?, ?)')
+        .run(id, source.product_ID, 999, '30.0', 10)
+      const lines = [{ id, quantity: 1 }]
+      const quote = await shop('buyer', 'checkoutQuote', { items: lines })
+      const orderID = randomUUID()
+      await shop('buyer', 'checkout', { ID: orderID, items: lines, expectedCents: Number(quote.totalCents) })
+      assert.equal(db.prepare('SELECT stock FROM cmna_ruway_Variants WHERE ID = ?').get(id).stock, 9)
+      assert.equal((await orderBy(orderID)).items[0].variantID, id)
+      await shop('buyer', 'cancelOrder', { ID: orderID })
+      assert.equal(db.prepare('SELECT stock FROM cmna_ruway_Variants WHERE ID = ?').get(id).stock, 10)
+    } finally {
+      db.prepare('DELETE FROM cmna_ruway_Variants WHERE ID = ?').run(id)
+      db.close()
+    }
   })
   await t.test('simultaneous approval and cancellation cannot both succeed', async () => {
     const before = await balance(), { ID, payment } = await create()
@@ -230,6 +260,44 @@ test('deposit, balance payment, refund and wallet accounting', { timeout: 30000 
       assert.equal(await stock(), initialStock - 1)
       await decide(ID, 'refund'); assert.equal(await balance(), before); assert.equal(await stock(), initialStock)
     }
+  })
+  await t.test('only fully paid orders without pending requests can be completed and cannot be refunded', async () => {
+    const before = await balance(), { ID, payment } = await create()
+    await decide(ID, 'complete', 409)
+    await decide(payment.ID)
+    await decide(ID, 'complete', 409)
+    const remaining = { ID: randomUUID(), orderID: ID, mode: 'balance' }
+    await shop('buyer', 'requestPayment', remaining)
+    await decide(remaining.ID)
+    const refund = { ID: randomUUID(), orderID: ID, reason: 'Review before completion' }
+    await shop('buyer', 'requestRefund', refund)
+    await decide(ID, 'complete', 409)
+    await decide(refund.ID, 'complete', 400)
+    await decide(refund.ID, 'reject')
+    await shop('buyer', 'processActivity', { ID, decision: 'complete' }, 403)
+    await decide(ID, 'complete'); await decide(ID, 'complete')
+    assert.equal((await orderBy(ID)).status, 'completed')
+    await shop('buyer', 'requestRefund', { ID: randomUUID(), orderID: ID, reason: 'Too late' }, 409)
+    await decide(ID, 'refund', 409)
+    await shop('buyer', 'cancelOrder', { ID }, 409)
+    assert.equal(await balance(), before - total)
+    assert.equal(await stock(), initialStock - 1)
+  })
+  await t.test('completion and a concurrent refund request cannot both succeed', async () => {
+    const { ID, payment } = await create('full')
+    await decide(payment.ID)
+    const post = (account, path, body) => fetch(base + '/odata/v4/shop/' + path, {
+      method: 'POST', headers: { Cookie: cookies[account], 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const refundID = randomUUID()
+    const responses = await Promise.all([
+      post('admin', 'processActivity', { ID, decision: 'complete' }),
+      post('buyer', 'requestRefund', { ID: refundID, orderID: ID, reason: 'Return order' }),
+    ])
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 409])
+    if ((await orderBy(ID)).status === 'paid') await decide(refundID)
+    else assert.equal((await requests(ID)).some(row => row.ID === refundID), false)
   })
   const entries = await ledger()
   assert.equal(entries.reduce((sum, entry) => sum + Number(entry.amount), 0), await balance())
