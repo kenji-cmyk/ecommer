@@ -52,8 +52,21 @@ entity Wallets : managed {
 
 entity Purchases : cuid, managed {
   owner          : String(80) not null;
-  kind           : PurchaseKind not null;
-  status         : PurchaseStatus not null;
+  kind           : String(12) enum {
+    order;
+    deposit;
+    payment;
+    refund;
+  } not null;
+  status         : String(24) enum {
+    pending;
+    partially_paid;
+    paid;
+    credited;
+    rejected;
+    refunded;
+    cancelled;
+  } not null;
   amount         : Integer64 not null;
   orderID        : UUID;
   paymentPlan    : PaymentPlan not null default 'full';
@@ -72,7 +85,12 @@ entity Purchases : cuid, managed {
 entity WalletEntries : cuid, managed {
   owner        : String(80) not null;
   activityID   : UUID;
-  kind         : LedgerKind not null;
+  kind         : String(12) enum {
+    opening;
+    deposit;
+    payment;
+    refund;
+  } not null;
   amount       : Integer64 not null;
   balanceAfter : Integer64 not null;
 }
@@ -86,162 +104,11 @@ entity PurchaseItems : managed {
       unitCents : Integer64 not null;
 }
 
-type PurchaseKind    : String(12) enum {
-  order;
-  deposit;
-  payment;
-  refund;
-}
-
-type PurchaseStatus  : String(24) enum {
-  pending;
-  partially_paid;
-  paid;
-  credited;
-  rejected;
-  refunded;
-  cancelled;
-}
-
-type PaymentPlan     : String(12) enum {
+type PaymentPlan   : String(12) enum {
   deposit;
   full;
 }
 
-type PaymentMode     : String(12) enum {
-  deposit;
-  full;
-  balance;
-}
-
-type PaymentDecision : String(12) enum {
-  approve;
-  reject;
-  refund;
-}
-
-type LedgerKind      : String(12) enum {
-  opening;
-  deposit;
-  payment;
-  refund;
-}
-
-type PositiveCents   : Integer64;
-type TopUpCents      : Integer64;
-type Quantity        : Integer;
-
-annotate PositiveCents with @assert.range: [
-  1,
-  9007199254740991
-];
-
-annotate TopUpCents with @assert.range: [
-  1,
-  100000000
-];
-
-annotate Quantity with @assert.range: [
-  1,
-  20
-];
-
-annotate PaymentPlan with @assert.range;
-annotate PaymentMode with @assert.range;
-annotate PaymentDecision with @assert.range;
-
-annotate Looks with {
-  name            @mandatory;
-  position        @assert.range: [
-    0,
-    2147483647
-  ];
-  discountPercent @assert.range: [
-    0,
-    100
-  ];
-};
-
-annotate Products with {
-  name  @mandatory;
-  price @assert.range: [
-    0,
-    99999999.99
-  ];
-};
-
-annotate LookItems with {
-  product @mandatory;
-  pinX    @assert.range: [
-    0,
-    100
-  ];
-  pinY    @assert.range: [
-    0,
-    100
-  ];
-};
-
-annotate Variants with @assert.unique.sizePerProduct: [
-  product,
-  size
-] {
-  product @mandatory;
-  size    @mandatory;
-  stock   @assert.range                             : [
-    0,
-    2147483647
-  ];
-};
-
-annotate Wallets with {
-  owner   @mandatory;
-  balance @assert.range: [
-    0,
-    9007199254740991
-  ];
-};
-
-annotate Purchases with {
-  owner          @mandatory;
-  kind           @mandatory  @assert.range;
-  status         @mandatory  @assert.range;
-  amount         @assert.range: [
-    1,
-    9007199254740991
-  ];
-  depositAmount  @assert.range: [
-    0,
-    9007199254740991
-  ];
-  paidAmount     @assert.range: [
-    0,
-    9007199254740991
-  ];
-  refundedAmount @assert.range: [
-    0,
-    9007199254740991
-  ];
-};
-
-annotate WalletEntries with @assert.unique.activity: [activityID] {
-  owner        @mandatory;
-  kind         @mandatory  @assert.range;
-  balanceAfter @assert.range                       : [
-    0,
-    9007199254740991
-  ];
-};
-
-annotate PurchaseItems with {
-  name      @mandatory;
-  size      @mandatory;
-  quantity  @assert.range: [
-    1,
-    20
-  ];
-  unitCents @assert.range: [
-    0,
-    9007199254740991
-  ];
-};
+type PositiveCents : Integer64;
+type TopUpCents    : Integer64;
+type Quantity      : Integer;

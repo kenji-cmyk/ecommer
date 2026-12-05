@@ -32,6 +32,7 @@ COPY --from=build /app/app/web-ui/dist ./app/web-ui/dist
 COPY db ./db
 COPY srv ./srv
 COPY server.js ./
+COPY .cdsrc.json ./
 COPY scripts/docker-init.cjs scripts/hash-password.cjs ./scripts/
 
 RUN mkdir -p /app/data && chown node:node /app/data

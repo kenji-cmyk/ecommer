@@ -8,6 +8,8 @@ Frontend source files are in `app/web-ui/src`. UI components use `.tsx` files in
 
 Use Node.js 22.16 or later and npm. For the initial setup, run:
 
+Before starting the backend, configure account hashes in the ignored `.env` file or the `RUNWAY_AUTH_USERS` environment variable as described below. No accounts or passwords are supplied by application code.
+
 ```sh
 npm install
 npm ci --prefix app/web-ui
@@ -30,32 +32,42 @@ The `db:init` command creates the SQLite database and reloads the seed data. Use
 
 ## Authentication and authorization
 
-The home page at `/` is public: guests can browse looks and inspect products without signing in. Selecting an add-to-bag action opens a sign-in dialog. After a successful sign-in, the selected action continues without leaving the current look. Closing the dialog cancels the action and keeps browsing available. The header also provides a Sign in button, and `/login` remains available as a standalone sign-in page. The following sample accounts are created only in development:
-
-| Account | Local password | Role | Access |
-| --- | --- | --- | --- |
-| `user` | `User123!` | User | Browse Runway, select products, and use the styling bag |
-| `admin` | `Admin123!` | Admin | All User permissions, plus the inventory dashboard at `/admin/` |
+The home page at `/` is public: guests can browse looks and inspect products without signing in. Selecting an add-to-bag action opens a sign-in dialog. After a successful sign-in, the selected action continues without leaving the current look. Closing the dialog cancels the action and keeps browsing available. The header also provides a Sign in button, and `/login` remains available as a standalone sign-in page. Accounts must be explicitly configured in every environment, including local development. `User` accounts can use the shop and wallet; `Admin` accounts also have access to inventory and payment management.
 
 Catalog reads are public, including the product and variant data needed to display looks. Exact stock quantities remain private to Inventory. All Inventory endpoints require `Admin`, including metadata and batch requests. The backend enforces access with `@requires`, following [SAP CAP authorization](https://cap.cloud.sap/docs/guides/security/authorization). Opening `/admin/` directly requires sign-in; authenticated users without the Admin role see an access-denied page. Protected APIs return 401 when unauthenticated and 403 when permissions are insufficient.
 
-Sign-in uses an HttpOnly cookie with SameSite=Lax and an eight-hour lifetime. Production also sets Secure. Signing out revokes the server session and returns to the public home page. Passwords are verified using scrypt; passwords and authorization roles are not stored in localStorage. Styling bags are stored separately for each account, and guests do not create a saved bag. Add-to-bag actions revalidate the session, so an expired session prompts for sign-in again. Sign-in is limited to 10 failed attempts per IP within 15 minutes, and a successful sign-in resets the counter.
+Sign-in uses an HttpOnly cookie with SameSite=Lax. Production also sets Secure and requires a `__Host-` cookie name. Signing out revokes the server session and returns to the public home page. Passwords are verified using scrypt; passwords and authorization roles are not stored in localStorage. Styling bags are stored separately for each account, and guests do not create a saved bag. Add-to-bag actions revalidate the session, so an expired session prompts for sign-in again. A successful sign-in resets the failed-attempt counter.
+
+Authentication settings are defined in `.cdsrc.json` under `runway.auth`. Defaults preserve the eight-hour session lifetime, 10 failed attempts per IP in 15 minutes, one-minute cleanup interval and 4 KB JSON body limit. Environment overrides are optional:
+
+| Environment variable | Purpose |
+| --- | --- |
+| `RUNWAY_AUTH_SESSION_TTL_SECONDS` | Session lifetime in seconds |
+| `RUNWAY_AUTH_LOGIN_WINDOW_SECONDS` | Failed-login counting window in seconds |
+| `RUNWAY_AUTH_MAX_LOGIN_ATTEMPTS` | Failed attempts allowed per IP during that window |
+| `RUNWAY_AUTH_CLEANUP_INTERVAL_SECONDS` | Expired-session and attempt cleanup interval |
+| `RUNWAY_AUTH_BODY_LIMIT_BYTES` | Maximum authentication JSON body size |
+| `RUNWAY_AUTH_COOKIE_NAME` | Session cookie name; production requires `__Host-` |
+
+Numeric overrides must be positive safe integers. Missing accounts, malformed account JSON and invalid settings fail at startup. Cookie security flags and password/token algorithms remain fixed protocol requirements, not environment switches.
 
 Sessions are stored in the memory of one backend process. Restarting the backend requires users to sign in again. This setup supports local development or a single instance; multiple instances require a shared session store.
 
-Production does not provide sample accounts or use `dummy` authentication. Before starting, configure `RUNWAY_AUTH_USERS` as a JSON array containing `id`, `name`, `role` (`User` or `Admin`), and `passwordHash`. Hashes use the format `scrypt:<32-character hex salt>:<128-character hex hash>`. Generate a hash with `npm run auth:hash`, supplying the password through stdin. Example configuration structure:
+Before starting in development or production, configure `RUNWAY_AUTH_USERS` as a JSON array containing `id`, `name`, `role` (`User` or `Admin`), and `passwordHash`. Hashes use the format `scrypt:<32-character hex salt>:<128-character hex hash>`. Generate a hash with `npm run auth:hash`, supplying the password through stdin. Store the resulting account JSON in a local `.env` file or deployment environment; never put plaintext passwords in source code. Example configuration structure:
 
 ```json
 [{"id":"your-admin","name":"Administrator","role":"Admin","passwordHash":"scrypt:<salt>:<hash>"}]
 ```
 
-Set `RUNWAY_FRONTEND_ORIGINS` to a comma-separated list of allowed origins. Development always allows `http://localhost:5173` and `http://127.0.0.1:5173` in addition to configured origins. Production only allows explicitly configured cross-origin sites; the local development origins are not added automatically. In production, use HTTPS and keep the frontend and API on the same site, directly or through a reverse proxy, so SameSite cookies work. Keep real account configuration out of source control.
+Set `RUNWAY_FRONTEND_ORIGINS` to a comma-separated list of allowed origins. The development profile in `.cdsrc.json` allows `http://localhost:5173` and `http://127.0.0.1:5173` in addition to those environment values. The production profile has no default cross-origin sites. In production, use HTTPS and keep the frontend and API on the same site, directly or through a reverse proxy, so SameSite cookies work. Keep real account configuration out of source control.
 
 Run `npm run test:auth` to check sign-in, role permissions, forged sessions and roles, sign-out, session expiry, CORS/CSRF protections, and sign-in rate limiting.
 
 ## Data and APIs
 
-All domain entities and shared types live in `db/schema.cds` under the `cmna.ruway` namespace; reporting views live in `db/views.cds`. Every domain entity uses CAP `managed` for `createdAt`, `createdBy`, `modifiedAt` and `modifiedBy`. `Purchases` and `WalletEntries` also use `cuid`; their internal UUIDs and audit fields are filled by CAP. Catalog codes, the wallet owner key and composition keys retain their existing business identities.
+All domain entities and shared types live in `db/schema.cds` under the `cmna.ruway` namespace. Domain validation and unique-constraint annotations live in `db/annotations.cds`; reporting views live in `db/views.cds`. `db/index.cds` imports all three files, and each service imports `../db` so annotations also load when compiling a service on its own. Enums used by only one field or action parameter are declared inline; `PaymentPlan` stays a shared type because the entity and checkout action both use it.
+
+Every domain entity uses CAP `managed` for `createdAt`, `createdBy`, `modifiedAt` and `modifiedBy`. `Purchases` and `WalletEntries` also use `cuid`; their internal UUIDs and audit fields are filled by CAP. Catalog codes, the wallet owner key and composition keys retain their existing business identities.
 
 Services use PascalCase names and matching kebab-case CDS/JS files:
 
@@ -67,6 +79,8 @@ Services use PascalCase names and matching kebab-case CDS/JS files:
 
 `annotate` blocks declare service paths, authorization, read-only projections, required inputs, enum/range validation and unique constraints. CAP validates action parameters before the business handlers. Handlers retain transactional checks for stock, balances, ownership, price changes and valid payment transitions. `srv/lib/service-errors.js` normalizes database constraint errors into stable 400/409 responses. Audit metadata is excluded from public catalog projections and request fingerprints are excluded from shop activity responses.
 
+Each service keeps its annotations in a matching file under `srv/annotations/`. The service definition imports that file with `using from`, and the annotation file references its service through a named `using` import. CAP compiles the paired CDS sources together, so paths, authorization and validation remain active even when loading a single service definition directly.
+
 The service implementation is organized by responsibility:
 
 ```text
@@ -75,7 +89,10 @@ srv/
   inventory-service.cds / inventory-service.js
   shop-service.cds / shop-service.js
   auth.js
-  session-auth.js
+  annotations/
+    catalog-service.cds
+    inventory-service.cds
+    shop-service.cds
   constants/
     shop.js
   handlers/
@@ -102,7 +119,7 @@ srv/
 
 `shop-service.js` constructs the required dependencies and registers named handlers. Handlers coordinate individual actions; domain modules own pricing, stock movements, order transitions, wallet movements and request processing. Catalog and inventory remain read-only CAP projections, so they use generic CAP handlers rather than custom forwarding modules. There is no withdrawal workflow in the current application.
 
-Each module declares its entity and domain dependencies explicitly. No module retains a request, user or transaction between calls. Native CQL queries run in the active CAP request transaction; there are no nested transactions or independent commits. Checkout replay checks remain before repricing, bundle discounts retain catalog order, stock movements retain variant lock order, and payment processing locks the parent order before its request. Conditional updates, wallet debits, ledger writes and stock changes retain their original order and rollback together. Authentication remains in its existing dedicated middleware.
+Each module declares its entity and domain dependencies explicitly. No module retains a request, user or transaction between calls. Native CQL queries run in the active CAP request transaction; there are no nested transactions or independent commits. Checkout replay checks remain before repricing, bundle discounts retain catalog order, stock movements retain variant lock order, and payment processing locks the parent order before its request. Conditional updates, wallet debits, ledger writes and stock changes retain their original order and rollback together. `srv/auth.js` contains both the authentication routes and CAP session middleware. Its default CommonJS export is the middleware configured in `cds.requires.auth.impl`; `mountAuth` and `getAccount` remain available as named properties for the server and existing consumers.
 
 Catalog projections use `@cds.redirection.target: true` and explicit `redirected to` declarations for associations. Reporting views and Inventory projections use `@cds.redirection.target: false` so they are not selected as automatic redirection targets. See [SAP CAP association redirection](https://cap.cloud.sap/docs/cds/cdl#using-cds-redirection-target-annotations) for syntax details.
 

@@ -1,0 +1,22 @@
+{
+  "runway": {
+    "auth": {
+      "cookieName": "runway_session",
+      "sessionTtlSeconds": 28800,
+      "loginWindowSeconds": 900,
+      "maxLoginAttempts": 10,
+      "cleanupIntervalSeconds": 60,
+      "bodyLimitBytes": 4096,
+      "allowedOrigins": [],
+      "[development]": {
+        "allowedOrigins": [
+          "http://localhost:5173",
+          "http://127.0.0.1:5173"
+        ]
+      },
+      "[production]": {
+        "cookieName": "__Host-runway_session"
+      }
+    }
+  }
+}

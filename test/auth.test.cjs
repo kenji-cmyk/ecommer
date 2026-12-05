@@ -1,12 +1,20 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const cds = require('@sap/cds')
+const { randomBytes, scryptSync } = require('node:crypto')
+const password = randomBytes(16).toString('hex')
+const salt = randomBytes(16).toString('hex')
+const passwordHash = `scrypt:${salt}:${scryptSync(password, salt, 64).toString('hex')}`
+process.env.RUNWAY_AUTH_USERS = JSON.stringify([
+  { id: 'user', name: 'User', role: 'User', passwordHash },
+  { id: 'admin', name: 'Admin', role: 'Admin', passwordHash },
+])
 // Development must keep its local origins even with a deployed site configured.
 process.env.RUNWAY_FRONTEND_ORIGINS = 'https://configured.example'
 const startServer = require('../server')
-const { spawnSync } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 
-test('production refuses the development accounts', () => {
+test('production requires explicitly configured accounts', () => {
   const result = spawnSync(process.execPath, ['-e', "require('./srv/auth')"], {
     cwd: require('node:path').join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'production', CDS_ENV: 'production', RUNWAY_AUTH_USERS: '' },
@@ -14,6 +22,65 @@ test('production refuses the development accounts', () => {
   })
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /Configure RUNWAY_AUTH_USERS/)
+})
+
+test('authentication rejects missing accounts and invalid configuration at startup', () => {
+  const cases = [
+    [{ NODE_ENV: 'development', CDS_ENV: 'development', RUNWAY_AUTH_USERS: '' }, /Configure RUNWAY_AUTH_USERS/],
+    [{ RUNWAY_AUTH_USERS: 'invalid-json' }, /must contain valid JSON/],
+    [{ RUNWAY_AUTH_SESSION_TTL_SECONDS: '0' }, /RUNWAY_AUTH_SESSION_TTL_SECONDS/],
+    [{ RUNWAY_AUTH_MAX_LOGIN_ATTEMPTS: '1.5' }, /RUNWAY_AUTH_MAX_LOGIN_ATTEMPTS/],
+    [{ RUNWAY_AUTH_COOKIE_NAME: 'insecure-session' }, /production requires the __Host- prefix/],
+  ]
+  for (const [overrides, expected] of cases) {
+    const result = spawnSync(process.execPath, ['-e', "require('./srv/auth')"], {
+      cwd: require('node:path').join(__dirname, '..'), encoding: 'utf8',
+      env: { ...process.env, NODE_ENV: 'production', CDS_ENV: 'production', ...overrides },
+    })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, expected)
+  }
+})
+
+test('authentication honors configured cookie, session lifetime and login limit', async t => {
+  const child = spawn(process.execPath, ['-e', `
+    const express = require('express')
+    const app = express()
+    require('./srv/auth').mountAuth(app)
+    const server = app.listen(0, () => process.send(server.address().port))
+  `], {
+    cwd: require('node:path').join(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    env: {
+      ...process.env, NODE_ENV: 'development', CDS_ENV: 'development',
+      RUNWAY_AUTH_COOKIE_NAME: 'configured_session', RUNWAY_AUTH_SESSION_TTL_SECONDS: '120',
+      RUNWAY_AUTH_MAX_LOGIN_ATTEMPTS: '2', RUNWAY_AUTH_LOGIN_WINDOW_SECONDS: '60',
+    },
+  })
+  t.after(async () => {
+    if (child.exitCode === null) {
+      await new Promise(resolve => { child.once('exit', resolve); child.kill() })
+    }
+  })
+  let logs = ''
+  child.stderr.on('data', data => { logs += data })
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Auth startup timed out: ' + logs)), 5000)
+    child.once('message', value => { clearTimeout(timer); resolve(value) })
+    child.once('exit', () => { clearTimeout(timer); reject(new Error('Auth startup failed: ' + logs)) })
+  })
+  const login = value => fetch(`http://127.0.0.1:${port}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Runway-Client': 'web' },
+    body: JSON.stringify({ username: 'user', password: value }),
+  })
+  const signedIn = await login(password)
+  assert.equal(signedIn.status, 200)
+  assert.match(signedIn.headers.get('set-cookie'), /^configured_session=/)
+  assert.match(signedIn.headers.get('set-cookie'), /Max-Age=120;/)
+  assert.equal((await login('incorrect')).status, 401)
+  assert.equal((await login('incorrect')).status, 401)
+  const limited = await login('incorrect')
+  assert.equal(limited.status, 429)
+  assert.ok(Number(limited.headers.get('retry-after')) <= 60)
 })
 
 test('session authentication and User/Admin permissions', async t => {
@@ -56,7 +123,7 @@ test('session authentication and User/Admin permissions', async t => {
       assert.equal((await post('/auth/login', { username: 'admin', password: 'wrong' })).status, 401)
       assert.equal((await request('/odata/v4/inventory/Summary', { headers: { Cookie: 'runway_session=' + 'a'.repeat(64), 'X-Role': 'Admin' } })).status, 401)
     })
-    const user = await signIn('user', 'User123!')
+    const user = await signIn('user', password)
     await t.test('cookie is HttpOnly and roles come from the server', async () => {
       assert.match(user.response.headers.get('set-cookie'), /HttpOnly/i)
       assert.match(user.response.headers.get('set-cookie'), /SameSite=Lax/i)
@@ -72,7 +139,7 @@ test('session authentication and User/Admin permissions', async t => {
       }
       assert.equal((await post('/odata/v4/inventory/$batch', { requests: [] }, user.cookie)).status, 403)
     })
-    const admin = await signIn('admin', 'Admin123!')
+    const admin = await signIn('admin', password)
     await t.test('Admin can access both catalog and inventory', async () => {
       for (const path of ['/odata/v4/catalog/Looks', '/odata/v4/inventory/Summary', '/odata/v4/inventory/ProductStock', '/odata/v4/inventory/VariantStock']) {
         assert.equal((await request(path, { headers: { Cookie: admin.cookie } })).status, 200, path)
@@ -91,7 +158,7 @@ test('session authentication and User/Admin permissions', async t => {
       }
     })
     await t.test('login rotates the session and logout revokes it on the server', async () => {
-      const replacement = await signIn('user', 'User123!', user.cookie)
+      const replacement = await signIn('user', password, user.cookie)
       assert.notEqual(replacement.cookie, user.cookie)
       assert.deepEqual(await (await request('/auth/me', { headers: { Cookie: user.cookie } })).json(), { user: null })
       assert.equal((await post('/auth/logout', {}, replacement.cookie)).status, 200)

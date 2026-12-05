@@ -1,4 +1,5 @@
-using {cmna.ruway as db} from '../db/schema';
+using from './annotations/catalog-service';
+using {cmna.ruway as db} from '../db';
 
 service CatalogService {
   entity Looks     as
@@ -51,28 +52,3 @@ service CatalogService {
       end as available : Boolean
     };
 }
-
-annotate CatalogService with @(
-  path    : '/odata/v4/catalog',
-  requires: 'any'
-);
-
-annotate CatalogService.Looks with @(
-  readonly,
-  cds.redirection.target: true
-);
-
-annotate CatalogService.LookItems with @(
-  readonly,
-  cds.redirection.target: true
-);
-
-annotate CatalogService.Products with @(
-  readonly,
-  cds.redirection.target: true
-);
-
-annotate CatalogService.Variants with @(
-  readonly,
-  cds.redirection.target: true
-);

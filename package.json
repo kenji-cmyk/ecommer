@@ -45,7 +45,7 @@
         }
       },
       "auth": {
-        "impl": "./srv/session-auth.js"
+        "impl": "./srv/auth.js"
       }
     }
   }
