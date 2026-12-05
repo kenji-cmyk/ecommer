@@ -6,6 +6,7 @@ build-parameters:
     - builder: custom
       commands:
         - npm ci --include=dev
+        - npm ci --prefix app/web-ui --include=dev
         - npm run build
 modules:
   - name: runway-catalog-srv

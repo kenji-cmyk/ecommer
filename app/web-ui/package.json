@@ -1,0 +1,26 @@
+{
+  "name": "web-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Runway React and TypeScript web UI",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview --port 5173 --strictPort"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1"
+  }
+}

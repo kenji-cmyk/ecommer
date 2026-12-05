@@ -11,8 +11,10 @@ RUN apt-get update \
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev --no-audit --no-fund
 
-COPY frontend ./frontend
-COPY vite.config.mjs ./
+COPY app/web-ui/package.json app/web-ui/package-lock.json ./app/web-ui/
+RUN npm ci --prefix app/web-ui --include=dev --no-audit --no-fund
+
+COPY app/web-ui ./app/web-ui
 RUN npm run build:web && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22-bookworm-slim AS runtime
@@ -26,10 +28,11 @@ WORKDIR /app
 
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
+COPY --from=build /app/app/web-ui/dist ./app/web-ui/dist
 COPY db ./db
 COPY srv ./srv
 COPY server.js ./
+COPY .cdsrc.json ./
 COPY scripts/docker-init.cjs scripts/hash-password.cjs ./scripts/
 
 RUN mkdir -p /app/data && chown node:node /app/data

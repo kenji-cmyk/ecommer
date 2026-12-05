@@ -1,7 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { spawnSync } = require('node:child_process')
-const { randomBytes, scryptSync } = require('node:crypto')
+const { randomBytes, scryptSync, randomUUID } = require('node:crypto')
 const { existsSync, mkdtempSync, rmSync, writeFileSync, statSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -64,4 +64,60 @@ test('Docker initialization refuses to overwrite an existing empty database file
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /existing SQLite path/)
   assert.equal(statSync(filename).size, 0)
+})
+
+test('commerce migration preserves legacy money, orders and stock and can run twice', t => {
+  const { filename, initialize } = fixture(t)
+  const ids = { paid: randomUUID(), pending: randomUUID(), refunded: randomUUID(), topup: randomUUID() }
+  const db = new Database(filename)
+  db.exec(`
+    CREATE TABLE cmna_ruway_Wallets (owner TEXT PRIMARY KEY, balance INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE cmna_ruway_Purchases (ID TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
+      amount INTEGER NOT NULL, createdAt TEXT NOT NULL, processedBy TEXT);
+    CREATE TABLE cmna_ruway_PurchaseItems (purchase_ID TEXT, variantID TEXT, name TEXT, size TEXT, quantity INTEGER, unitCents INTEGER,
+      PRIMARY KEY (purchase_ID, variantID));
+    CREATE TABLE cmna_ruway_Variants (ID TEXT PRIMARY KEY, stock INTEGER);
+    INSERT INTO cmna_ruway_Wallets VALUES ('legacy', 7500);
+    INSERT INTO cmna_ruway_Variants VALUES ('legacy-size', 7);
+  `)
+  const insert = db.prepare('INSERT INTO cmna_ruway_Purchases (ID, owner, kind, status, amount, createdAt) VALUES (?, ?, ?, ?, ?, ?)')
+  for (const [key, status, amount] of [['paid', 'paid', 10001], ['pending', 'pending', 12001], ['refunded', 'refunded', 5000], ['topup', 'credited', 7500]]) {
+    insert.run(ids[key], 'legacy', key === 'topup' ? 'deposit' : 'order', status, amount, '2026-12-01T00:00:00.000Z')
+  }
+  db.prepare('INSERT INTO cmna_ruway_PurchaseItems VALUES (?, ?, ?, ?, ?, ?)').run(ids.paid, 'legacy-size', 'Original item', 'L', 2, 5000)
+  db.close()
+  const first = initialize()
+  assert.equal(first.status, 0, first.stderr + first.stdout)
+  assert.match(first.stdout, /Commerce migration backup:/)
+  const verify = () => {
+    const connection = new Database(filename, { readonly: true })
+    try {
+      const orders = connection.prepare("SELECT * FROM ShopService_Activity WHERE kind = 'order'").all()
+      assert.equal(orders.length, 3)
+      assert.equal(orders.find(row => row.ID === ids.paid).paidAmount, 10001)
+      assert.equal(orders.find(row => row.ID === ids.refunded).refundedAmount, 5000)
+      const pending = orders.find(row => row.ID === ids.pending)
+      assert.equal(pending.depositAmount, 6001)
+      assert.equal(pending.paidAmount, 0)
+      for (const order of orders) {
+        assert.equal(order.createdAt, '2026-12-01T00:00:00.000Z')
+        assert.equal(order.createdBy, 'legacy')
+        assert.ok(order.modifiedAt && order.modifiedBy)
+      }
+      const payments = connection.prepare("SELECT * FROM cmna_ruway_Purchases WHERE kind = 'payment'").all()
+      assert.equal(payments.length, 1); assert.equal(payments[0].amount, 12001); assert.equal(payments[0].orderID, ids.pending)
+      const entries = connection.prepare('SELECT * FROM ShopService_Ledger').all()
+      assert.equal(entries.length, 1); assert.equal(entries[0].kind, 'opening'); assert.equal(entries[0].amount, 7500)
+      assert.equal(entries[0].createdBy, 'migration')
+      assert.ok(entries[0].modifiedAt && entries[0].modifiedBy)
+      assert.equal(connection.prepare('SELECT balance FROM cmna_ruway_Wallets').get().balance, 7500)
+      assert.equal(connection.prepare('SELECT stock FROM cmna_ruway_Variants').get().stock, 7)
+      assert.equal(connection.prepare('SELECT name FROM cmna_ruway_PurchaseItems').get().name, 'Original item')
+    } finally { connection.close() }
+  }
+  verify()
+  const second = initialize()
+  assert.equal(second.status, 0, second.stderr + second.stdout)
+  assert.doesNotMatch(second.stdout, /Commerce migration backup:/)
+  verify()
 })
