@@ -10,7 +10,8 @@ export default function LoginPage() {
         <p className="auth-description">Sign in to save your favorite pieces or access your account.</p>
         <SignInForm onSuccess={user => {
           const adminPath = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
-          window.location.replace(adminPath || user.role === 'Admin' ? '/admin/' : '/');
+          const walletPath = location.pathname.replace(/\/$/, '') === '/wallet';
+          window.location.replace(adminPath || walletPath ? location.pathname : user.role === 'Admin' ? '/admin/' : '/');
         }} />
         <a className="auth-browse" href="/">Continue browsing</a>
       </section>

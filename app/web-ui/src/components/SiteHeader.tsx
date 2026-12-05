@@ -5,10 +5,12 @@ import '../styles/header.css';
 interface Props {
   count?: number;
   onOpenBag?: () => void;
-  activePage?: 'runway' | 'inventory';
+  bagOpen?: boolean;
+  activePage?: 'runway' | 'wallet' | 'inventory' | 'payments';
 }
-export function SiteHeader({ count = 0, onOpenBag, activePage = 'runway' }: Props) {
+export function SiteHeader({ count = 0, onOpenBag, bagOpen = false, activePage = 'runway' }: Props) {
   const { user } = useAuth();
+  const admin = activePage === 'inventory' || activePage === 'payments';
   return (
     <header className="site-header shopify-section-group-header-group">
       <a aria-label="Runway home" className="brand" href="/">
@@ -19,20 +21,24 @@ export function SiteHeader({ count = 0, onOpenBag, activePage = 'runway' }: Prop
           width="68"
         />
       </a>
-      <nav aria-label="Main navigation">
+      <nav aria-label={admin ? 'Admin navigation' : 'Main navigation'}>
         <a aria-current={activePage === 'runway' ? 'page' : undefined} href="/">
           Runway
         </a>
-        {user?.role === 'Admin' && (
-          <a aria-current={activePage === 'inventory' ? 'page' : undefined} href="/admin/">
-            Inventory
-          </a>
-        )}
-      </nav>
-      <AccountControls />
-      {onOpenBag && (
-        <button aria-label="Open cart and wallet" title="Cart and wallet" id="open-bag" onClick={onOpenBag}>
-          <span>Wallet</span>
+        {admin ? <>
+          <a aria-current={activePage === 'inventory' ? 'page' : undefined} href="/admin/inventory">Inventory</a>
+          <a aria-current={activePage === 'payments' ? 'page' : undefined} href="/admin/payments">Payment requests</a>
+        </> : <>
+          <a aria-current={activePage === 'wallet' ? 'page' : undefined} href="/wallet">Wallet</a>
+          {onOpenBag && <button
+            type="button"
+            aria-label={`Open cart, ${count} items`}
+            aria-haspopup="dialog"
+            aria-controls="bag-dialog"
+            aria-expanded={bagOpen}
+            id="open-bag"
+            onClick={onOpenBag}
+          >
           <svg
             aria-hidden="true"
             fill="none"
@@ -44,9 +50,13 @@ export function SiteHeader({ count = 0, onOpenBag, activePage = 'runway' }: Prop
           >
             <path d="M4 8h16l1 16H3L4 8zM8 8V6a4 4 0 0 1 8 0v2" />
           </svg>
-          <span data-cart-count="">{count}</span>
-        </button>
-      )}
+          <span>Cart</span>
+          <span className="cart-count" data-cart-count="">{count}</span>
+          </button>}
+          {user?.role === 'Admin' && <a href="/admin/inventory">Admin</a>}
+        </>}
+      </nav>
+      <AccountControls />
     </header>
   );
 }

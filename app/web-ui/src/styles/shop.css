@@ -9,3 +9,43 @@
 .shop-panel article { border-top: 1px solid #ddd; padding: .75rem 0; line-height: 1.6; }
 .shop-panel article button { margin: .4rem .4rem 0 0; }
 .shop-checkout button { background: #191919; color: white; }
+
+.account-page {
+  box-sizing: border-box;
+  max-width: 1120px;
+  min-height: calc(100dvh - 88px);
+  margin: 0 auto;
+  padding: clamp(32px, 5vw, 64px) 24px;
+  color: #191a18;
+  font: 16px/1.6 Helvetica, Arial, sans-serif;
+}
+.account-page-heading { margin-bottom: 32px; }
+.account-page-heading h1 { margin: 8px 0 12px; font-size: clamp(36px, 5vw, 56px); line-height: 1.1; font-weight: 500; letter-spacing: -.045em; }
+.account-page-heading p { margin: 0; color: #62655e; }
+.account-page-heading .account-kicker { font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+.account-page .shop-panel { margin: 0; padding: clamp(20px, 4vw, 36px); border: 1px solid #deded8; background: #fff; }
+.account-page .shop-panel h2, .account-page .shop-panel h3 { font-weight: 500; }
+.account-page .shop-panel h3 { font-size: 22px; }
+.account-page .shop-panel form { align-items: flex-end; margin-bottom: 32px; gap: 12px; }
+.account-page .shop-panel label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.account-page .shop-panel input { box-sizing: border-box; width: min(260px, 100%); min-height: 44px; }
+.account-page .shop-panel button { min-height: 44px; padding: 9px 16px; }
+.account-page .shop-panel form button { background: #191919; color: #fff; }
+.wallet-balance { margin-bottom: 24px; padding: 24px; background: #f5f5f1; }
+.wallet-balance h2 { margin: 0 0 8px; font-size: 14px; }
+.wallet-balance strong { font-size: 40px; line-height: 1.2; letter-spacing: -.04em; font-weight: 500; }
+.account-page .shop-panel article { overflow-wrap: anywhere; padding-block: 20px; }
+.account-page .shop-panel article > div { color: #62655e; font-size: 14px; }
+.shop-error, .storefront-error { color: #a02828; }
+.storefront-error { padding: 12px 24px; font: 14px Helvetica, Arial, sans-serif; }
+.cart-checkout { margin-top: 24px; padding-top: 20px; border-top: 1px solid #deded8; font: 14px/1.6 Helvetica, Arial, sans-serif; }
+.cart-checkout button { min-height: 44px; padding: 10px 16px; border: 1px solid #aaa; border-radius: 4px; font: inherit; cursor: pointer; }
+.cart-checkout button:disabled { opacity: .55; cursor: default; }
+.cart-checkout > a { display: inline-block; margin-top: 12px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.cart-checkout p { margin-block: 12px; }
+@media (max-width: 600px) {
+  .account-page { padding: 28px 16px; }
+  .account-page .shop-panel form { align-items: stretch; flex-direction: column; }
+  .account-page .shop-panel input { width: 100%; }
+  .wallet-balance { padding: 20px; }
+}

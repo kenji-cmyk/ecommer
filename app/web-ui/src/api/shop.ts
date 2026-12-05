@@ -18,3 +18,14 @@ export async function shop<T>(path: string, body?: object, signal?: AbortSignal)
   if (!response.ok) throw new Error(data.error?.message || 'Unable to complete this request.');
   return data.value;
 }
+
+// Retain the request ID after a network failure so retrying cannot duplicate a payment or order.
+export async function submitShopRequest(userId: string, path: 'checkout' | 'deposit', body: object) {
+  const storageKey = 'runway-request:' + userId + ':' + path;
+  const fingerprint = JSON.stringify(body);
+  const previous = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+  const ID = previous?.fingerprint === fingerprint ? previous.ID : crypto.randomUUID();
+  sessionStorage.setItem(storageKey, JSON.stringify({ ID, fingerprint }));
+  await shop(path, { ...body, ID });
+  sessionStorage.removeItem(storageKey);
+}

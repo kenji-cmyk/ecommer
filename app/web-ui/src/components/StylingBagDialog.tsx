@@ -2,21 +2,26 @@
 import { money } from "../api/catalog";
 import type { StylingBag } from "../hooks/useStylingBag";
 
-import { WalletPanel } from "./WalletPanel";
+import { CartCheckout } from "./CartCheckout";
 import { useAuth } from "../auth/AuthProvider";
+import '../styles/cart.css';
 
 interface Props {
   bag: StylingBag;
   open: boolean;
   onClose: () => void;
+  loading?: boolean;
+  error?: string;
+  onRetry: () => void;
 }
 
-export function StylingBagDialog({ bag, open, onClose }: Props) {
+export function StylingBagDialog({ bag, open, onClose, loading = false, error = '', onRetry }: Props) {
   const { user } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (open) dialog.current?.showModal();
-    else dialog.current?.close();
+    if (open) {
+      if (!dialog.current?.open) dialog.current?.showModal();
+    } else dialog.current?.close();
   }, [open]);
 
   function download() {
@@ -47,6 +52,7 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
     <>
       <dialog
         id="bag-dialog"
+        aria-labelledby="bag-title"
         ref={dialog}
         onClose={onClose}
         onClick={(event) => {
@@ -62,10 +68,10 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
         }}
       >
         <div className="bag-heading">
-          <h2>Your cart</h2>
+          <h2 id="bag-title">Your cart</h2>
           <button
             id="close-bag"
-            aria-label="Close styling bag"
+            aria-label="Close cart"
             onClick={onClose}
           >
             ×
@@ -75,7 +81,9 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
           Complete looks receive their bundle discount at checkout.
         </p>
         <div id="bag-items">
-          {!bag.rows.length && (
+          {loading && <p className="bag-note" role="status">Loading your cart…</p>}
+          {error && <p className="bag-note" role="alert">{error} <button onClick={onRetry}>Try again</button></p>}
+          {!loading && !error && !bag.rows.length && (
             <p className="bag-note">
               Your styling bag is empty. Choose a size beside a piece to save
               it.
@@ -115,7 +123,7 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
         <button id="export-bag" disabled={!bag.count} onClick={download}>
           Download outfit shortlist
         </button>
-        {open && user && <WalletPanel key={user.id} cart={bag.rows.map(r => ({ id: String(r.id), quantity: r.quantity }))} onOrdered={bag.completeOrder} />}
+        {open && user && !loading && !error && <CartCheckout key={user.id} cart={bag.rows.map(r => ({ id: String(r.id), quantity: r.quantity }))} onOrdered={bag.completeOrder} />}
       </dialog>
       <div
         id="bag-status"
