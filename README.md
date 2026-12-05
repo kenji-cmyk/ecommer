@@ -67,6 +67,43 @@ Services use PascalCase names and matching kebab-case CDS/JS files:
 
 `annotate` blocks declare service paths, authorization, read-only projections, required inputs, enum/range validation and unique constraints. CAP validates action parameters before the business handlers. Handlers retain transactional checks for stock, balances, ownership, price changes and valid payment transitions. `srv/lib/service-errors.js` normalizes database constraint errors into stable 400/409 responses. Audit metadata is excluded from public catalog projections and request fingerprints are excluded from shop activity responses.
 
+The service implementation is organized by responsibility:
+
+```text
+srv/
+  catalog-service.cds / catalog-service.js
+  inventory-service.cds / inventory-service.js
+  shop-service.cds / shop-service.js
+  auth.js
+  session-auth.js
+  constants/
+    shop.js
+  handlers/
+    cart.js
+    order.js
+    payment/
+      wallet.js
+      request-payment.js
+      request-refund.js
+      process-activity.js
+  domain/
+    pricing.js
+    inventory.js
+    order.js
+    wallet.js
+    payment.js
+  utils/
+    validation.js
+    idempotency.js
+    processing-stamp.js
+  lib/
+    service-errors.js
+```
+
+`shop-service.js` constructs the required dependencies and registers named handlers. Handlers coordinate individual actions; domain modules own pricing, stock movements, order transitions, wallet movements and request processing. Catalog and inventory remain read-only CAP projections, so they use generic CAP handlers rather than custom forwarding modules. There is no withdrawal workflow in the current application.
+
+Each module declares its entity and domain dependencies explicitly. No module retains a request, user or transaction between calls. Native CQL queries run in the active CAP request transaction; there are no nested transactions or independent commits. Checkout replay checks remain before repricing, bundle discounts retain catalog order, stock movements retain variant lock order, and payment processing locks the parent order before its request. Conditional updates, wallet debits, ledger writes and stock changes retain their original order and rollback together. Authentication remains in its existing dedicated middleware.
+
 Catalog projections use `@cds.redirection.target: true` and explicit `redirected to` declarations for associations. Reporting views and Inventory projections use `@cds.redirection.target: false` so they are not selected as automatic redirection targets. See [SAP CAP association redirection](https://cap.cloud.sap/docs/cds/cdl#using-cds-redirection-target-annotations) for syntax details.
 
 CSV filenames in `db/data` use the `cmna.ruway-` prefix. For a local database using the previous `runway` namespace, stop the backend and run `npm run db:migrate:namespace`, then `node scripts/docker-init.cjs` before restarting it. The namespace command backs up SQLite to the temporary `ecommer-migrations` directory, renames tables, recreates views in one transaction, and verifies data before and after migration. The startup migration adds the current commerce and managed fields. Running these commands again does not duplicate data. Initialize a new database with `npm run db:init`.

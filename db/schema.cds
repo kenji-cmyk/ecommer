@@ -1,6 +1,6 @@
 namespace cmna.ruway;
 
-using { cuid, managed } from '@sap/cds/common';
+using {cuid, managed} from '@sap/cds/common';
 
 entity Looks : managed {
   key ID              : String(12);
@@ -86,63 +86,162 @@ entity PurchaseItems : managed {
       unitCents : Integer64 not null;
 }
 
-type PurchaseKind : String(12) enum { order; deposit; payment; refund; }
-type PurchaseStatus : String(24) enum { pending; partially_paid; paid; credited; rejected; refunded; cancelled; }
-type PaymentPlan : String(12) enum { deposit; full; }
-type PaymentMode : String(12) enum { deposit; full; balance; }
-type PaymentDecision : String(12) enum { approve; reject; refund; }
-type LedgerKind : String(12) enum { opening; deposit; payment; refund; }
-type PositiveCents : Integer64;
-type TopUpCents : Integer64;
-type Quantity : Integer;
+type PurchaseKind    : String(12) enum {
+  order;
+  deposit;
+  payment;
+  refund;
+}
 
-annotate PositiveCents with @assert.range: [1, 9007199254740991];
-annotate TopUpCents with @assert.range: [1, 100000000];
-annotate Quantity with @assert.range: [1, 20];
+type PurchaseStatus  : String(24) enum {
+  pending;
+  partially_paid;
+  paid;
+  credited;
+  rejected;
+  refunded;
+  cancelled;
+}
+
+type PaymentPlan     : String(12) enum {
+  deposit;
+  full;
+}
+
+type PaymentMode     : String(12) enum {
+  deposit;
+  full;
+  balance;
+}
+
+type PaymentDecision : String(12) enum {
+  approve;
+  reject;
+  refund;
+}
+
+type LedgerKind      : String(12) enum {
+  opening;
+  deposit;
+  payment;
+  refund;
+}
+
+type PositiveCents   : Integer64;
+type TopUpCents      : Integer64;
+type Quantity        : Integer;
+
+annotate PositiveCents with @assert.range: [
+  1,
+  9007199254740991
+];
+
+annotate TopUpCents with @assert.range: [
+  1,
+  100000000
+];
+
+annotate Quantity with @assert.range: [
+  1,
+  20
+];
+
 annotate PaymentPlan with @assert.range;
 annotate PaymentMode with @assert.range;
 annotate PaymentDecision with @assert.range;
 
 annotate Looks with {
-  name @mandatory;
-  position @assert.range: [0, 2147483647];
-  discountPercent @assert.range: [0, 100];
+  name            @mandatory;
+  position        @assert.range: [
+    0,
+    2147483647
+  ];
+  discountPercent @assert.range: [
+    0,
+    100
+  ];
 };
+
 annotate Products with {
-  name @mandatory;
-  price @assert.range: [0, 99999999.99];
+  name  @mandatory;
+  price @assert.range: [
+    0,
+    99999999.99
+  ];
 };
+
 annotate LookItems with {
   product @mandatory;
-  pinX @assert.range: [0, 100];
-  pinY @assert.range: [0, 100];
+  pinX    @assert.range: [
+    0,
+    100
+  ];
+  pinY    @assert.range: [
+    0,
+    100
+  ];
 };
-annotate Variants with @assert.unique.sizePerProduct: [product, size] {
+
+annotate Variants with @assert.unique.sizePerProduct: [
+  product,
+  size
+] {
   product @mandatory;
-  size @mandatory;
-  stock @assert.range: [0, 2147483647];
+  size    @mandatory;
+  stock   @assert.range                             : [
+    0,
+    2147483647
+  ];
 };
+
 annotate Wallets with {
-  owner @mandatory;
-  balance @assert.range: [0, 9007199254740991];
+  owner   @mandatory;
+  balance @assert.range: [
+    0,
+    9007199254740991
+  ];
 };
+
 annotate Purchases with {
-  owner @mandatory;
-  kind @mandatory @assert.range;
-  status @mandatory @assert.range;
-  amount @assert.range: [1, 9007199254740991];
-  depositAmount @assert.range: [0, 9007199254740991];
-  paidAmount @assert.range: [0, 9007199254740991];
-  refundedAmount @assert.range: [0, 9007199254740991];
+  owner          @mandatory;
+  kind           @mandatory  @assert.range;
+  status         @mandatory  @assert.range;
+  amount         @assert.range: [
+    1,
+    9007199254740991
+  ];
+  depositAmount  @assert.range: [
+    0,
+    9007199254740991
+  ];
+  paidAmount     @assert.range: [
+    0,
+    9007199254740991
+  ];
+  refundedAmount @assert.range: [
+    0,
+    9007199254740991
+  ];
 };
+
 annotate WalletEntries with @assert.unique.activity: [activityID] {
-  owner @mandatory;
-  kind @mandatory @assert.range;
-  balanceAfter @assert.range: [0, 9007199254740991];
+  owner        @mandatory;
+  kind         @mandatory  @assert.range;
+  balanceAfter @assert.range                       : [
+    0,
+    9007199254740991
+  ];
 };
+
 annotate PurchaseItems with {
-  name @mandatory;
-  size @mandatory;
-  quantity @assert.range: [1, 20];
-  unitCents @assert.range: [0, 9007199254740991];
+  name      @mandatory;
+  size      @mandatory;
+  quantity  @assert.range: [
+    1,
+    20
+  ];
+  unitCents @assert.range: [
+    0,
+    9007199254740991
+  ];
 };
