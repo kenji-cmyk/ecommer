@@ -70,11 +70,19 @@ Catalog is publicly available at `/odata/v4/catalog`. Inventory is available to 
 
 ## Orders and wallet
 
-Open the bag and wallet button on the runway to change quantities, place an order, request a USD deposit, or view account activity. Checkout prices the cart on the server and reserves stock by size. Complete looks receive the catalog bundle discount in runway order. The wallet is charged when an administrator collects payment.
+The **Cart** button opens a dedicated checkout popup. **Wallet** opens `/wallet`; administrators review money requests at `/admin/payments` and stock at `/admin/inventory`.
 
-Administrators use **Payments & deposits** on `/admin/` to approve deposits after receiving funds, collect order payments, reject pending requests, or fully refund a paid order to its wallet. Rejecting or refunding an order returns the reserved pieces to inventory. The shop API is available at `/odata/v4/shop`. Wallets start at zero and amounts in this service use USD cents.
+1. Request a wallet top-up in USD. An administrator approves it after receiving the funds; the wallet starts at zero.
+2. Place an order with a **50% deposit** or **full payment** plan. The server calculates prices and bundle discounts, snapshots the price and reserves stock by size. An initial payment request is created without charging the wallet.
+3. An administrator approves the payment request to charge the wallet. A deposit changes the order to **Deposit paid**. The customer can then request payment of the remaining balance; a second approval changes the order to **Paid**. Insufficient balance leaves the request pending and changes neither money nor the order.
+4. Customers can cancel an unpaid order to release its stock. Rejecting a payment only rejects that payment request, allowing the customer to retry; rejecting an unpaid order closes the order and releases stock.
+5. For a partly or fully paid order, the customer provides a refund reason. An administrator approves or rejects the request. Approval returns **only the amount actually paid** to the wallet, closes the entire order and restores its stock. This supports refunding a deposit or a fully paid order; item-level returns and discretionary partial refunds are not implemented. A pending payment or refund must be resolved before another request is accepted.
 
-To add the shop tables to an existing local SQLite database, run `node scripts/docker-init.cjs`. Docker runs this step at startup.
+The user wallet separates orders, top-ups and wallet transactions. Admin views separate pending requests, orders and request history. Every approved top-up, payment and refund creates an immutable wallet entry. Payment requests are checked for ownership and replayed request IDs must have identical details. Approval, balances, order state and inventory changes commit together; repeated approvals cannot charge, refund or restock twice.
+
+The shop API is `/odata/v4/shop`. `checkoutQuote` supplies the total and 50% deposit in integer USD cents. `checkout` accepts `paymentPlan: 'deposit' | 'full'` (omitting it retains full payment compatibility); `requestPayment` accepts `mode: 'deposit' | 'full' | 'balance'`; `requestRefund` accepts an order ID and reason. `cancelOrder` closes unpaid orders. Only administrators can call `processActivity`. `Activity`, `Items` and `Ledger` are read-only and customers can read only their own records. Money movement is internal to the wallet; external bank/card transfers are reconciled manually by administrators.
+
+For an existing local SQLite database, run `node scripts/docker-init.cjs` before restarting the backend. Docker runs this step at startup. It adds the commerce columns and ledger, backfills existing paid/refunded orders and pending payments, and preserves balances, catalog and stock. Before altering an existing commerce schema it saves a SQLite backup, including committed WAL data, in `.commerce-backups` beside the database file. The migration runs in one transaction and can be repeated without duplicating records. Existing wallet balances are represented by an opening ledger entry; historical wallet movements are not reconstructed.
 
 ## Docker deployment with SQLite
 
@@ -124,7 +132,7 @@ docker compose logs -f runway
 
 Configure the server's reverse proxy to forward the HTTPS domain to `http://127.0.0.1:4004`. The origin must match `RUNWAY_FRONTEND_ORIGINS` because production authentication uses Secure cookies. If the reverse proxy runs in another container, connect both services to the same Docker network and use `http://runway:4004` as the upstream.
 
-The healthcheck uses `/health`. The image runs as the `node` user, includes only production dependencies at runtime, and excludes the local database and development accounts. To update the application manually, run `docker compose up -d --build` again; the named volume preserves the data. The `docker compose down` command preserves the volume, while `docker compose down -v` deletes the database as well. If the CDS schema changes, back up the database and apply a separate migration before updating. Startup only initializes new databases.
+The healthcheck uses `/health`. The image runs as the `node` user, includes only production dependencies at runtime, and excludes the local database and development accounts. To update the application manually, run `docker compose up -d --build` again; the named volume preserves the data. The `docker compose down` command preserves the volume, while `docker compose down -v` deletes the database as well. Startup initializes new databases and applies the additive commerce migration described above. Other CDS schema changes still require a separate migration and backup plan.
 
 The existing local database is not automatically copied into the volume. A new volume is seeded from CSV files in `db/data`. Users must sign in again after a container restart because sessions are stored in memory. This configuration runs one application instance.
 

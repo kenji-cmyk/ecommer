@@ -6,7 +6,7 @@ export default function WalletPage() {
     <div className="account-page-heading">
       <p className="account-kicker">YOUR ACCOUNT</p>
       <h1>Wallet</h1>
-      <p>Manage your balance, request a deposit and track your orders.</p>
+      <p>Top up your wallet, pay a 50% order deposit or the full amount, and manage refunds.</p>
     </div>
     <WalletPanel />
   </main>;

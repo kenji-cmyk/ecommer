@@ -1,5 +1,5 @@
 const cds = require('@sap/cds')
-const { randomUUID } = require('node:crypto')
+const { randomUUID, createHash } = require('node:crypto')
 const { mkdir, rename, rm, stat } = require('node:fs/promises')
 const { dirname, join, resolve } = require('node:path')
 
@@ -20,9 +20,57 @@ async function initialize() {
     const statements = cds.compile.to.sql(model, { dialect: 'sqlite' })
     const connection = new Database(filename)
     try {
+      const purchaseTable = connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cmna_ruway_Purchases'").get()
+      const columns = new Set(purchaseTable ? connection.prepare('PRAGMA table_info(cmna_ruway_Purchases)').all().map(c => c.name) : [])
+      const additions = {
+        orderID: 'TEXT', paymentPlan: "TEXT NOT NULL DEFAULT 'full'", depositAmount: 'INTEGER NOT NULL DEFAULT 0',
+        paidAmount: 'INTEGER NOT NULL DEFAULT 0', refundedAmount: 'INTEGER NOT NULL DEFAULT 0',
+        reason: 'TEXT', requestHash: 'TEXT', requestedBy: 'TEXT', processedAt: 'TEXT',
+      }
+      if (purchaseTable && Object.keys(additions).some(name => !columns.has(name))) {
+        const backupDirectory = join(dirname(filename), '.commerce-backups')
+        await mkdir(backupDirectory, { recursive: true })
+        const backup = join(backupDirectory, `before-payment-flow-${randomUUID()}.sqlite`)
+        await connection.backup(backup)
+        console.log('Commerce migration backup: ' + backup)
+      }
       connection.transaction(() => {
-        for (const statement of statements) {
-          connection.exec(statement.replace(/^CREATE (TABLE|VIEW) /i, 'CREATE $1 IF NOT EXISTS '))
+        for (const statement of statements.filter(sql => !/^CREATE VIEW /i.test(sql))) {
+          connection.exec(statement.replace(/^CREATE (TABLE|UNIQUE INDEX|INDEX) /i, 'CREATE $1 IF NOT EXISTS '))
+        }
+        if (purchaseTable) for (const [name, definition] of Object.entries(additions)) {
+          if (!columns.has(name)) connection.exec(`ALTER TABLE cmna_ruway_Purchases ADD COLUMN "${name}" ${definition}`)
+        }
+        if (purchaseTable && !columns.has('paidAmount')) connection.exec(`
+          UPDATE cmna_ruway_Purchases SET
+            depositAmount = CAST((amount + 1) / 2 AS INTEGER),
+            paidAmount = CASE WHEN status IN ('paid', 'refunded') THEN amount ELSE 0 END,
+            refundedAmount = CASE WHEN status = 'refunded' THEN amount ELSE 0 END
+          WHERE kind = 'order'
+        `)
+        const legacyRequests = connection.prepare("SELECT * FROM cmna_ruway_Purchases WHERE requestHash IS NULL AND kind IN ('order', 'deposit')").all()
+        const updateHash = connection.prepare('UPDATE cmna_ruway_Purchases SET requestHash = ?, requestedBy = COALESCE(requestedBy, owner) WHERE ID = ?')
+        for (const row of legacyRequests) {
+          const fingerprint = row.kind === 'deposit' ? { amount: row.amount } : {
+            items: connection.prepare('SELECT variantID AS id, quantity FROM cmna_ruway_PurchaseItems WHERE purchase_ID = ?').all(row.ID).sort((a, b) => a.id.localeCompare(b.id)),
+            expectedCents: row.amount, paymentPlan: row.paymentPlan,
+          }
+          updateHash.run(createHash('sha256').update(JSON.stringify(fingerprint)).digest('hex'), row.ID)
+        }
+        const pending = connection.prepare(`SELECT * FROM cmna_ruway_Purchases o WHERE kind = 'order' AND status = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM cmna_ruway_Purchases p WHERE p.orderID = o.ID AND p.kind = 'payment')`).all()
+        const insertPayment = connection.prepare(`INSERT INTO cmna_ruway_Purchases
+          (ID, owner, kind, status, amount, orderID, requestedBy, createdAt) VALUES (?, ?, 'payment', 'pending', ?, ?, ?, ?)`)
+        for (const order of pending) insertPayment.run(randomUUID(), order.owner, order.amount, order.ID, order.owner, order.createdAt)
+        const wallets = connection.prepare(`SELECT * FROM cmna_ruway_Wallets w WHERE balance > 0
+          AND NOT EXISTS (SELECT 1 FROM cmna_ruway_WalletEntries e WHERE e.owner = w.owner)`).all()
+        const insertOpening = connection.prepare(`INSERT INTO cmna_ruway_WalletEntries
+          (ID, owner, kind, amount, balanceAfter, createdAt) VALUES (?, ?, 'opening', ?, ?, ?)`)
+        for (const wallet of wallets) insertOpening.run(randomUUID(), wallet.owner, wallet.balance, wallet.balance, new Date().toISOString())
+        for (const statement of statements.filter(sql => /^CREATE VIEW /i.test(sql))) {
+          const name = statement.match(/^CREATE VIEW (\w+)/i)[1]
+          connection.exec(`DROP VIEW IF EXISTS "${name}"`)
+          connection.exec(statement)
         }
       })()
     } finally { connection.close() }

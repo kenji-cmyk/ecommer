@@ -15,7 +15,7 @@
     "db:init": "cds deploy --to sqlite:db.sqlite",
     "db:migrate:namespace": "node scripts/migrate-namespace.cjs",
     "test:auth": "node --test test/auth.test.cjs",
-    "test": "node --test test/auth.test.cjs test/model.test.cjs test/docker-init.test.cjs test/deploy.test.cjs test/public-catalog.test.cjs",
+    "test": "node --test test/auth.test.cjs test/model.test.cjs test/docker-init.test.cjs test/deploy.test.cjs test/public-catalog.test.cjs test/commerce.test.cjs",
     "auth:hash": "node scripts/hash-password.cjs",
     "dev:backend": "cds watch --port 4004",
     "dev:frontend": "npm --prefix app/web-ui run dev"
