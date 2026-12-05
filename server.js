@@ -6,7 +6,7 @@ const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
 cds.on('bootstrap', app => {
-  const webRoot = join(__dirname, 'dist')
+  const webRoot = join(__dirname, 'app', 'web-ui', 'dist')
   const index = join(webRoot, 'index.html')
   if (cds.env.profiles.includes('production') && existsSync(index)) {
     app.use(express.static(webRoot, { index: false }))

@@ -2,6 +2,9 @@
 import { money } from "../api/catalog";
 import type { StylingBag } from "../hooks/useStylingBag";
 
+import { WalletPanel } from "./WalletPanel";
+import { useAuth } from "../auth/AuthProvider";
+
 interface Props {
   bag: StylingBag;
   open: boolean;
@@ -9,6 +12,7 @@ interface Props {
 }
 
 export function StylingBagDialog({ bag, open, onClose }: Props) {
+  const { user } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open) dialog.current?.showModal();
@@ -58,7 +62,7 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
         }}
       >
         <div className="bag-heading">
-          <h2>Your styling bag</h2>
+          <h2>Your cart</h2>
           <button
             id="close-bag"
             aria-label="Close styling bag"
@@ -68,7 +72,7 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
           </button>
         </div>
         <p className="bag-note">
-          Save your favorite pieces and download your outfit shortlist.
+          Complete looks receive their bundle discount at checkout.
         </p>
         <div id="bag-items">
           {!bag.rows.length && (
@@ -83,7 +87,9 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
               <div>
                 <h3>{row.product.name}</h3>
                 <p>
-                  Size {row.variant.size} · Quantity {row.quantity} ·{" "}
+                  Size {row.variant.size} · <label>Quantity <select value={row.quantity} onChange={e => bag.setQuantity(row.id, Number(e.target.value))}>
+                    {Array.from({ length: 20 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
+                  </select></label> ·{" "}
                   {money.format(row.product.price * row.quantity)}
                 </p>
                 <a
@@ -109,6 +115,7 @@ export function StylingBagDialog({ bag, open, onClose }: Props) {
         <button id="export-bag" disabled={!bag.count} onClick={download}>
           Download outfit shortlist
         </button>
+        {open && user && <WalletPanel key={user.id} cart={bag.rows.map(r => ({ id: String(r.id), quantity: r.quantity }))} onOrdered={bag.completeOrder} />}
       </dialog>
       <div
         id="bag-status"

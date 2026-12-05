@@ -59,6 +59,7 @@ test('production serves the public catalog while enforcing inventory authorizati
     for (const path of ['Summary', 'ProductStock', 'VariantStock', '$metadata']) {
       assert.equal((await request('/odata/v4/inventory/' + path)).status, 401, path)
     }
+    const cookies = {}
     for (const [username, expected] of [['reader', 403], ['administrator', 200]]) {
       const login = await request('/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Runway-Client': 'web' },
@@ -66,8 +67,63 @@ test('production serves the public catalog while enforcing inventory authorizati
       })
       assert.equal(login.status, 200)
       const cookie = login.headers.get('set-cookie').split(';')[0]
+      cookies[username] = cookie
       assert.equal((await request('/odata/v4/inventory/Summary', { headers: { Cookie: cookie } })).status, expected)
     }
+
+    async function shop(account, path, body, status = 200) {
+      const result = await request('/odata/v4/shop/' + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { Cookie: cookies[account], 'Content-Type': 'application/json' },
+        body: body && JSON.stringify(body),
+      })
+      const data = await result.json()
+      assert.equal(result.status, status, JSON.stringify(data))
+      return data.value
+    }
+    const items = looks[0].items.map(({ product }) => ({
+      id: product.variants.find(v => v.available).ID, quantity: 1,
+    }))
+    const stock = async () => {
+      const result = await request('/odata/v4/inventory/VariantStock', { headers: { Cookie: cookies.administrator } })
+      return (await result.json()).value.find(v => v.ID === items[0].id).stock
+    }
+    const initialStock = await stock()
+    const total = Number(await shop('reader', 'quote', { items }))
+    assert.equal(total, Math.round(looks[0].items.reduce((sum, i) => sum + Number(i.product.price) * 100, 0) * (100 - looks[0].discountPercent) / 100))
+    const ID = crypto.randomUUID()
+    const order = { ID, items, expectedCents: total }
+    await shop('reader', 'checkout', order)
+    await shop('reader', 'checkout', order)
+    const decide = (ID, decision, status) => shop('administrator', 'processActivity', { ID, decision }, status)
+    assert.equal(await stock(), initialStock - 1)
+    await shop('reader', 'processActivity', { ID, decision: 'approve' }, 403)
+    await decide(ID, 'approve', 409)
+    const deposit = crypto.randomUUID()
+    await shop('reader', 'deposit', { ID: deposit, cents: total })
+    await decide(deposit, 'approve')
+    await decide(deposit, 'approve')
+    const balance = async () => Number(await shop('reader', 'balance()'))
+    assert.equal(await balance(), total)
+    await decide(ID, 'approve')
+    await decide(ID, 'approve')
+    assert.equal(await balance(), 0)
+    await decide(ID, 'refund')
+    await decide(ID, 'refund')
+    assert.equal(await balance(), total)
+    await shop('administrator', 'deposit', { ID: crypto.randomUUID(), cents: 100 })
+    const { activityPath } = await import('../app/web-ui/src/api/activityPath.ts')
+    assert.equal((await shop('administrator', activityPath())).length, 3)
+    const history = await shop('reader', activityPath('reader'))
+    assert.deepEqual(history.map(row => row.ID), [deposit, ID])
+    assert.equal(history.length, 2)
+    assert.equal(history.find(row => row.ID === ID).items.length, items.length)
+    assert.equal(await stock(), initialStock)
+    const otherOrder = crypto.randomUUID()
+    await shop('administrator', 'checkout', { ...order, ID: otherOrder })
+    assert.ok((await shop('reader', 'Items')).every(i => i.purchase_ID === ID))
+    await decide(otherOrder, 'reject')
+    assert.equal(await stock(), initialStock)
   } finally {
     if (child && child.exitCode === null) await new Promise(resolve => { child.once('exit', resolve); child.kill() })
     assert.equal(dirname(realpathSync(directory)), temporaryRoot)

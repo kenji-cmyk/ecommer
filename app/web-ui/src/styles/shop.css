@@ -1,0 +1,11 @@
+.shop-panel { margin: 1.5rem 0; border-top: 1px solid #ccc; padding-top: 1rem; color: #222; }
+.shop-panel h2, .shop-panel h3 { margin: .6rem 0; }
+.shop-panel form, .shop-heading, .shop-checkout { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.shop-heading, .shop-checkout { justify-content: space-between; }
+.shop-panel button, .shop-panel input { font: inherit; border: 1px solid #aaa; border-radius: .4rem; padding: .45rem .65rem; background: white; color: inherit; }
+.shop-panel input { width: 8rem; }
+.shop-panel button { cursor: pointer; }
+.shop-panel button:disabled { opacity: .55; }
+.shop-panel article { border-top: 1px solid #ddd; padding: .75rem 0; line-height: 1.6; }
+.shop-panel article button { margin: .4rem .4rem 0 0; }
+.shop-checkout button { background: #191919; color: white; }

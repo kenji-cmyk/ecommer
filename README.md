@@ -2,7 +2,7 @@
 
 The React and TypeScript frontend runs on Vite at port 5173. The SAP CAP Node.js backend runs at port 4004 and provides the API index and OData V4 endpoints.
 
-Frontend source files are in `frontend/src`. UI components use `.tsx` files in `components`, application pages are in `pages`, styling bag hooks are in `hooks`, and OData clients are in `api`. The `frontend/index.html` entry point mounts React into `#root`. The carousel animation controller is in `lib/runway.ts`.
+Frontend source files are in `app/web-ui/src`. UI components use `.tsx` files in `components`, application pages are in `pages`, styling bag hooks are in `hooks`, and OData clients are in `api`. The `app/web-ui/index.html` entry point mounts React into `#root`. The carousel animation controller is in `lib/runway.ts`.
 
 ## Local development
 
@@ -10,13 +10,21 @@ Use Node.js 22.16 or later and npm. For the initial setup, run:
 
 ```sh
 npm install
+npm ci --prefix app/web-ui
 npm run db:init
 npm run dev
 ```
 
-Open [Runway](http://localhost:5173/) or the [inventory dashboard](http://localhost:5173/admin/). Vite provides hot updates when TypeScript files change. The frontend calls CAP using the API origin configured in `frontend/src/api/config.ts`.
+The root `npm run dev` command starts only the CAP backend. In a second terminal, start the frontend independently:
 
-The [API index](http://localhost:4004/) lists exposed services and entities, including metadata links. To run the frontend and backend separately, use `npm run dev:frontend` and `npm run dev:backend`.
+```sh
+cd app/web-ui
+npm run dev
+```
+
+Open [Runway](http://localhost:5173/) or the [inventory dashboard](http://localhost:5173/admin/). Vite provides hot updates when TypeScript files change. The frontend calls CAP using the API origin configured in `app/web-ui/src/api/config.ts`.
+
+The UI has its own `package.json`, lockfile, dependencies, and Vite configuration. The [API index](http://localhost:4004/) lists exposed services and entities, including metadata links. From the project root, `npm run dev:frontend` starts only the UI, `npm run dev:backend` starts only CAP, and `npm run dev:all` starts both.
 
 The `db:init` command creates the SQLite database and reloads the seed data. Use it to initialize or reset the local database.
 
@@ -29,7 +37,7 @@ The home page at `/` is public: guests can browse looks and inspect products wit
 | `user` | `User123!` | User | Browse Runway, select products, and use the styling bag |
 | `admin` | `Admin123!` | Admin | All User permissions, plus the inventory dashboard at `/admin/` |
 
-Catalog reads are public, including the product and variant data needed to display looks. Exact stock quantities remain private to Inventory. All Inventory endpoints require `Admin`, including metadata and batch requests. The backend enforces access with `@requires`, following [SAP CAP authorization](https://cap.cloud.sap/docs/guides/security/authorization). Opening `/admin/` directly requires sign-in; authenticated users without the Admin role see an access-denied page. Protected APIs return 401 when unauthenticated and 403 when permissions are insufficient. Data APIs are read-only.
+Catalog reads are public, including the product and variant data needed to display looks. Exact stock quantities remain private to Inventory. All Inventory endpoints require `Admin`, including metadata and batch requests. The backend enforces access with `@requires`, following [SAP CAP authorization](https://cap.cloud.sap/docs/guides/security/authorization). Opening `/admin/` directly requires sign-in; authenticated users without the Admin role see an access-denied page. Protected APIs return 401 when unauthenticated and 403 when permissions are insufficient.
 
 Sign-in uses an HttpOnly cookie with SameSite=Lax and an eight-hour lifetime. Production also sets Secure. Signing out revokes the server session and returns to the public home page. Passwords are verified using scrypt; passwords and authorization roles are not stored in localStorage. Styling bags are stored separately for each account, and guests do not create a saved bag. Add-to-bag actions revalidate the session, so an expired session prompts for sign-in again. Sign-in is limited to 10 failed attempts per IP within 15 minutes, and a successful sign-in resets the counter.
 
@@ -59,6 +67,14 @@ CSV filenames in `db/data` use the `cmna.ruway-` prefix. For a local database us
 | Variants | Variant ID, size, and stock quantity |
 
 Catalog is publicly available at `/odata/v4/catalog`. Inventory is available to Admin accounts at `/odata/v4/inventory` and exposes Summary, ProductStock, and VariantStock. Both services are read-only. Seed data includes 6 looks, 9 products, and 45 variants. Stock quantities are illustrative. Styling bags are stored in the browser for each signed-in account.
+
+## Orders and wallet
+
+Open the bag and wallet button on the runway to change quantities, place an order, request a USD deposit, or view account activity. Checkout prices the cart on the server and reserves stock by size. Complete looks receive the catalog bundle discount in runway order. The wallet is charged when an administrator collects payment.
+
+Administrators use **Payments & deposits** on `/admin/` to approve deposits after receiving funds, collect order payments, reject pending requests, or fully refund a paid order to its wallet. Rejecting or refunding an order returns the reserved pieces to inventory. The shop API is available at `/odata/v4/shop`. Wallets start at zero and amounts in this service use USD cents.
+
+To add the shop tables to an existing local SQLite database, run `node scripts/docker-init.cjs`. Docker runs this step at startup.
 
 ## Docker deployment with SQLite
 
@@ -190,7 +206,7 @@ References: [Node.js on GitHub Actions](https://docs.github.com/en/actions/tutor
 npm run build
 ```
 
-The build checks TypeScript and writes the frontend to `dist`. CAP is compiled into `gen/srv`, and HANA HDI artifacts are written to `gen/db`. The generated CAP deployment provides the API index and OData endpoints. The SAP BTP setup requires separate frontend hosting with a proxy to the backend for `/odata` and `/auth` requests.
+The build checks TypeScript and writes the frontend to `app/web-ui/dist`. To build only the UI, run `npm run build` inside `app/web-ui` or `npm run build:web` from the project root. CAP is compiled into `gen/srv`, and HANA HDI artifacts are written to `gen/db`. The generated CAP deployment provides the API index and OData endpoints. The SAP BTP setup requires separate frontend hosting with a proxy to the backend for `/odata` and `/auth` requests.
 
 The `mta.yaml` file defines CAP, an HDI deployer, and an HDI container. With Cloud MTA Build Tool, GNU Make, CF CLI, MultiApps, and a Cloud Foundry space with HANA Cloud and the hana/hdi-shared entitlement, run:
 
@@ -201,4 +217,4 @@ cf deploy mta_archives/runway-catalog_1.0.0.mtar
 
 CSV files in `db/data` are packaged for HDI to initialize the demo catalog.
 
-In development, the API origin defaults to port 4004 on the frontend's hostname. Production defaults to the frontend's own origin. Set `VITE_API_BASE_URL` in `frontend/.env.local` to override this behavior before building the frontend. If the API uses a different origin, the frontend origin must also be allowed in `RUNWAY_FRONTEND_ORIGINS`.
+In development, the API origin defaults to port 4004 on the frontend's hostname. Production defaults to the frontend's own origin. Set `VITE_API_BASE_URL` in `app/web-ui/.env.local` to override this behavior before building the frontend. If the API uses a different origin, the frontend origin must also be allowed in `RUNWAY_FRONTEND_ORIGINS`.

@@ -3,6 +3,7 @@ import { fetchInventory, type ProductStock } from "../api/inventory";
 import { StockDetailDialog } from "../components/StockDetailDialog";
 import { SiteHeader } from '../components/SiteHeader';
 import "../styles/inventory.css";
+import { WalletPanel } from "../components/WalletPanel";
 
 type Inventory = Awaited<ReturnType<typeof fetchInventory>>;
 const number = (value: number | undefined) =>
@@ -98,6 +99,7 @@ export default function InventoryPage() {
             </article>
           ))}
         </section>
+        <WalletPanel admin />
         <section className="catalog">
           <div className="toolbar">
             <div>

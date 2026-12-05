@@ -8,8 +8,9 @@
   },
   "scripts": {
     "start": "cds-serve",
-    "dev": "concurrently -k -n CAP,VITE \"npm:dev:backend\" \"npm:dev:frontend\"",
-    "build:web": "tsc -p frontend/tsconfig.json && vite build",
+    "dev": "npm run dev:backend",
+    "dev:all": "concurrently -k -n CAP,VITE \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "build:web": "npm --prefix app/web-ui run build",
     "build": "npm run build:web && cds build --production",
     "db:init": "cds deploy --to sqlite:db.sqlite",
     "db:migrate:namespace": "node scripts/migrate-namespace.cjs",
@@ -17,25 +18,18 @@
     "test": "node --test test/auth.test.cjs test/model.test.cjs test/docker-init.test.cjs test/deploy.test.cjs test/public-catalog.test.cjs",
     "auth:hash": "node scripts/hash-password.cjs",
     "dev:backend": "cds watch --port 4004",
-    "dev:frontend": "vite"
+    "dev:frontend": "npm --prefix app/web-ui run dev"
   },
   "dependencies": {
     "@cap-js/hana": "^2.8.3",
     "@cap-js/sqlite": "^2.4.3",
     "@sap/cds": "^9.9.4",
-    "express": "^4.21.2",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "express": "^4.21.2"
   },
   "devDependencies": {
     "@sap/cds-dk": "^9.9.8",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
-    "tsx": "^4.23.15",
-    "typescript": "~5.9.3",
-    "vite": "^8.4.1"
+    "tsx": "^4.23.15"
   },
   "cds": {
     "requires": {

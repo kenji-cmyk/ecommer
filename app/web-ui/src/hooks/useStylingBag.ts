@@ -36,7 +36,7 @@ export function useStylingBag(products: Product[], userId?: string) {
       new Map(
         products.flatMap((product) =>
           product.variants
-            .filter((variant) => variant.available)
+
             .map(
               (variant) => [Number(variant.ID), { product, variant }] as const,
             ),
@@ -67,7 +67,7 @@ export function useStylingBag(products: Product[], userId?: string) {
   const add = useCallback(
     async (items: BagItem[]) => {
       if (!storageKey) throw new Error('Please sign in to add pieces to your styling bag.');
-      if (!items.every((item) => catalog.has(item.id) && item.quantity === 1)) {
+      if (!items.every((item) => catalog.get(item.id)?.variant.available && item.quantity === 1)) {
         throw new Error("Please choose an available size.");
       }
       setSaved((previous) => {
@@ -94,6 +94,18 @@ export function useStylingBag(products: Product[], userId?: string) {
     message,
     rows: entries.map((entry) => ({ ...entry, ...catalog.get(entry.id)! })),
     count: entries.reduce((sum, entry) => sum + entry.quantity, 0),
+    completeOrder: () => {
+      const purchased = new Map(entries.map(entry => [entry.id, entry.quantity]));
+      setSaved(previous => previous.storageKey !== storageKey ? previous : {
+        storageKey,
+        entries: previous.entries.map(entry => ({
+          ...entry, quantity: entry.quantity - (purchased.get(entry.id) ?? 0),
+        })).filter(entry => entry.quantity > 0),
+      });
+    },
+    setQuantity: (id: number, quantity: number) => setSaved(previous => ({
+      ...previous, entries: previous.entries.map(entry => entry.id === id ? { ...entry, quantity } : entry),
+    })),
     remove: (id: number) =>
       setSaved(previous => ({ ...previous, entries: previous.entries.filter(entry => entry.id !== id) })),
   };

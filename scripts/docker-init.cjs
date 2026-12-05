@@ -15,7 +15,18 @@ async function initialize() {
   try {
     const existing = await stat(filename)
     if (!existing.isFile() || !existing.size) throw new Error('The existing SQLite path is not a non-empty database file.')
-    console.log('Using the existing SQLite database; initialization skipped.')
+    const Database = require('better-sqlite3')
+    const model = await cds.load('srv/commerce.cds')
+    const statements = cds.compile.to.sql(model, { dialect: 'sqlite' })
+    const connection = new Database(filename)
+    try {
+      connection.transaction(() => {
+        for (const statement of statements) {
+          connection.exec(statement.replace(/^CREATE (TABLE|VIEW) /i, 'CREATE $1 IF NOT EXISTS '))
+        }
+      })()
+    } finally { connection.close() }
+    console.log('Commerce schema ready; catalog initialization skipped.')
     return
   } catch (error) {
     if (error.code !== 'ENOENT') throw error

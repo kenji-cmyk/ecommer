@@ -44,7 +44,9 @@ export default function RunwayPage() {
 
   return (
     <>
-      <SiteHeader count={bag.count} onOpenBag={() => setBagOpen(true)} />
+      <SiteHeader count={bag.count} onOpenBag={() => {
+        requestSignIn().then(account => { if (account) setBagOpen(true); }).catch(e => setError(e.message));
+      }} />
       <main>
         {error ? (
           <div id="runway-status" role="status">

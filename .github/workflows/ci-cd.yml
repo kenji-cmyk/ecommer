@@ -30,9 +30,15 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/web-ui/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix app/web-ui
 
       - name: Prepare the CI database
         run: npm run db:init

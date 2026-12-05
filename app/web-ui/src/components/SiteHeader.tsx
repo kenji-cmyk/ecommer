@@ -31,7 +31,8 @@ export function SiteHeader({ count = 0, onOpenBag, activePage = 'runway' }: Prop
       </nav>
       <AccountControls />
       {onOpenBag && (
-        <button aria-label="Open styling bag" id="open-bag" onClick={onOpenBag}>
+        <button aria-label="Open cart and wallet" title="Cart and wallet" id="open-bag" onClick={onOpenBag}>
+          <span>Wallet</span>
           <svg
             aria-hidden="true"
             fill="none"
